@@ -1,0 +1,45 @@
+/*
+ * 건너뛰기 링크 — 탭바가 보이는 폭(≤900px)에서만, 포커스를 받았을 때만 드러난다.
+ * 높이 0인 칸에 절대 위치로 띄워 헤더 바로 아래 본문 위에 겹쳐 보인다(레이아웃을 밀지 않는다).
+ */
+.skipLinkSlot {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .skipLinkSlot {
+    display: block;
+    position: relative;
+    height: 0;
+    flex-shrink: 0;
+  }
+}
+
+.skipLink {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skipLink:focus {
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--sh-3);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  outline: 2px solid var(--coral-500);
+  outline-offset: 2px;
+}

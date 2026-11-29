@@ -264,25 +264,26 @@
   cursor: wait;
 }
 
+/*
+ * ≤900px에서는 주 메뉴가 하단 TabBar로 옮겨 간다(screens.md §3 · prototype.html과 같은 폭).
+ * display:none이라 숨긴 nav는 탭 순서와 접근성 트리에서도 빠진다 — 보이는 내비는 늘 하나다.
+ * 가운데 칸이 비므로 두 열로 바꿔 프로필을 오른쪽 끝에 붙여 둔다(드롭다운이 오른쪽 기준으로 열린다).
+ */
+@media (max-width: 900px) {
+  .appHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .nav {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .appHeader {
     height: 52px;
     column-gap: 12px;
     padding: 0 16px;
-  }
-
-  .nav {
-    gap: 2px;
-  }
-
-  .navItem {
-    height: 34px;
-    padding: 0 11px;
-  }
-
-  .navContent {
-    gap: 5px;
-    font-size: 13px;
   }
 
   .actions {

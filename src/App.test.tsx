@@ -11,7 +11,7 @@ const renderAt = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />
-    </MemoryRouter>,
+    </MemoryRouter>
   )
 
 describe('알림은 v2 — MVP에서는 숨긴다', () => {
@@ -27,7 +27,8 @@ describe('알림은 v2 — MVP에서는 숨긴다', () => {
   it('앱바에 알림 링크가 없다', () => {
     renderAt('/feed')
 
-    expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument()
+    // 상단 Header nav와 하단 TabBar — 폭에 따라 CSS가 하나만 보인다(jsdom은 미디어쿼리를 적용하지 않는다)
+    expect(screen.getAllByRole('navigation', { name: '주 메뉴' })).toHaveLength(2)
     expect(screen.queryByRole('link', { name: '알림' })).not.toBeInTheDocument()
   })
 

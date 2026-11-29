@@ -1,46 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { postLogout } from '@/api/auth'
 import { useAuthStore } from '@/stores/authStore'
 import { RoutinelyWordmark } from '@/components/common/Logo'
 import { clearAuthSessionAndRedirect } from '@/utils/authSession'
 import { cn } from '@/utils/cn'
+import { NAV_ITEMS } from './navItems'
+import NavIcon from './NavIcon'
 import styles from './Header.module.css'
 
-const NAV_ITEMS = [
-  { id: 'home', label: '홈', path: '/', icon: 'home' },
-  { id: 'routines', label: '내 루틴', path: '/routines', icon: 'repeat' },
-  { id: 'challenges', label: '챌린지', path: '/challenges', icon: 'trophy' },
-  { id: 'feed', label: '피드', path: '/feed', icon: 'feed' },
-  { id: 'stats', label: '통계', path: '/statistics', icon: 'chart' },
-] as const
-
-const ICON_PATHS: Record<string, ReactNode> = {
-  home: <path d="M3 11l9-8 9 8v10a1 1 0 01-1 1h-5v-7h-6v7H4a1 1 0 01-1-1V11z" />,
-  repeat: (
-    <>
-      <path d="M17 1l4 4-4 4" />
-      <path d="M3 11V9a4 4 0 014-4h14" />
-      <path d="M7 23l-4-4 4-4" />
-      <path d="M21 13v2a4 4 0 01-4 4H3" />
-    </>
-  ),
-  trophy: (
-    <>
-      <path d="M8 4h8v6a4 4 0 01-8 0V4z" />
-      <path d="M16 6h3v2a3 3 0 01-3 3M8 6H5v2a3 3 0 003 3" />
-      <path d="M9 19h6M10 14v5h4v-5" />
-    </>
-  ),
-  feed: <path d="M4 6h16M4 12h10M4 18h16" />,
-  chart: (
-    <>
-      <path d="M3 21h18" />
-      <rect x="5" y="11" width="3" height="8" />
-      <rect x="11" y="6" width="3" height="13" />
-      <rect x="17" y="14" width="3" height="5" />
-    </>
-  ),
+const ICON_PATHS: Record<'chevronDown' | 'user' | 'logout', ReactNode> = {
   chevronDown: <path d="M6 9l6 6 6-6" />,
   user: (
     <>
@@ -55,24 +24,6 @@ const ICON_PATHS: Record<string, ReactNode> = {
       <path d="M21 12H9" />
     </>
   ),
-}
-
-function NavIcon({ name }: { name: string }) {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {ICON_PATHS[name]}
-    </svg>
-  )
 }
 
 function ProfileMenuIcon({ name }: { name: 'chevronDown' | 'user' | 'logout' }) {
@@ -94,16 +45,10 @@ function ProfileMenuIcon({ name }: { name: 'chevronDown' | 'user' | 'logout' }) 
 }
 
 export default function Header() {
-  const { pathname } = useLocation()
   const { user } = useAuthStore()
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const profileMenuRef = useRef<HTMLDivElement>(null)
-
-  const isActive = (path: string): boolean => {
-    if (path === '/') return pathname === '/'
-    return pathname.startsWith(path)
-  }
 
   const initial = user?.nickname?.[0] ?? '?'
 
@@ -166,22 +111,27 @@ export default function Header() {
       </Link>
 
       <nav className={styles.nav} aria-label="주 메뉴">
-        {NAV_ITEMS.map((item) => {
-          const active = isActive(item.path)
-          return (
-            <Link
-              key={item.id}
-              to={item.path}
-              className={cn(styles.navItem, active ? styles.navItemActive : styles.navItemInactive)}
-            >
-              <div className={styles.navContent}>
-                <NavIcon name={item.icon} />
-                {item.label}
-              </div>
-              <div className={cn(styles.navIndicator, active && styles.navIndicatorActive)} />
-            </Link>
-          )
-        })}
+        {NAV_ITEMS.map((item) => (
+          // 활성 항목에는 NavLink가 aria-current="page"를 붙인다
+          <NavLink
+            key={item.id}
+            to={item.path}
+            end={item.end}
+            className={({ isActive }) =>
+              cn(styles.navItem, isActive ? styles.navItemActive : styles.navItemInactive)
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <div className={styles.navContent}>
+                  <NavIcon name={item.icon} />
+                  {item.label}
+                </div>
+                <div className={cn(styles.navIndicator, isActive && styles.navIndicatorActive)} />
+              </>
+            )}
+          </NavLink>
+        ))}
       </nav>
 
       <div className={styles.actions}>
