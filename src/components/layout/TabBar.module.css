@@ -1,0 +1,63 @@
+/*
+ * AppLayout의 세 번째 행이다(Header · main · TabBar). position: fixed가 아니라
+ * main이 남은 높이에서 스크롤하므로 본문 마지막 줄이 탭바에 가리지 않는다.
+ * z-index를 주지 않는다 — 모달(fixed · z-index 40) 배경이 탭바를 덮는 것이 맞다.
+ */
+.tabBar {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .tabBar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    flex-shrink: 0;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    /* viewport-fit=cover를 쓰지 않아 지금은 0이다. 실기기에서 홈 인디케이터에 겹치면 cover와 함께 살아난다 */
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/*
+ * 라벨 색은 대비 4.5:1 이상(10.5px는 일반 텍스트 기준) — 비활성 --text-muted 6.8:1 · 활성 --coral-700 5.5:1.
+ * 프로토타입의 --text-dim · --coral-600은 3.7 · 4.0이라 올렸다(#82 리뷰, 프로토타입도 같이 고침).
+ */
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 0 8px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: color 200ms ease;
+}
+
+.tabActive {
+  color: var(--coral-700);
+  font-weight: 700;
+}
+
+/* 활성을 색으로만 구분하지 않는다 — 칸 위쪽 표시선(헤더의 밑줄과 같은 코랄). 테두리 선(1px) 위에 겹친다 */
+.tabActive::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--coral-500);
+  transform: translateX(-50%);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--coral-500);
+  outline-offset: -4px;
+  border-radius: 10px;
+}
