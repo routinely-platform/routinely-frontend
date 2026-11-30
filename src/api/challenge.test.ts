@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from './client'
+import {
+  getChallengeRanking,
+  getMyChallenges,
+  getPublicChallenges,
+  myChallengeQuery,
+  normalizeChallengePage,
+  normalizeChallengeRanking,
+  normalizeChallengeSummary,
+} from './challenge'
+
+vi.mock('./client', () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }))
+
+const mockedGet = vi.mocked(apiClient.get)
+
+const RAW = {
+  challengeId: 1,
+  title: '아침 러닝 21일',
+  categoryCode: 'EXERCISE',
+  status: 'WAITING' as const,
+  startedAt: '2026-12-01',
+  endedAt: '2026-12-21',
+  currentMembers: 3,
+  maxMembers: 10,
+  routineTitle: '러닝 30분',
+  scheduleType: 'DAILY' as const,
+}
+
+const page = (content: unknown[]) => ({
+  data: {
+    success: true,
+    message: '',
+    data: { content, page: 0, size: 12, totalElements: content.length, totalPages: 1 },
+  },
+})
+
+describe('normalizeChallengeSummary', () => {
+  it('빠진 필드를 화면 기본값으로 채운다 — 설명은 빈 문자열, 나머지는 null', () => {
+    expect(normalizeChallengeSummary(RAW)).toEqual({
+      ...RAW,
+      description: '',
+      imageUrl: null,
+      daysOfWeek: null,
+      targetCount: null,
+      myRole: null,
+    })
+  })
+
+  it('빈 문자열 이미지는 "없음"이다 — 깨진 <img>를 그리지 않는다', () => {
+    expect(normalizeChallengeSummary({ ...RAW, imageUrl: '' }).imageUrl).toBeNull()
+  })
+
+  it('있는 값은 그대로 둔다', () => {
+    const full = {
+      ...RAW,
+      description: '같이 달려요',
+      imageUrl: 'https://cdn/x.png',
+      scheduleType: 'SPECIFIC_DAYS' as const,
+      daysOfWeek: ['MON' as const, 'WED' as const],
+      targetCount: null,
+      myRole: 'LEADER' as const,
+    }
+    expect(normalizeChallengeSummary(full)).toEqual(full)
+  })
+})
+
+describe('normalizeChallengePage', () => {
+  it('content가 null이면 빈 배열', () => {
+    expect(
+      normalizeChallengePage({ content: null, page: 0, size: 12, totalElements: 0, totalPages: 0 })
+        .content
+    ).toEqual([])
+  })
+})
+
+describe('normalizeChallengeRanking', () => {
+  it('isMe가 "me"로 나와도 받는다 · myRanking null을 지킨다', () => {
+    expect(
+      normalizeChallengeRanking({
+        rankings: [{ rank: 1, userId: 7, acceptedCount: 3, me: true }],
+        myRanking: null,
+        totalMembers: 4,
+      })
+    ).toEqual({
+      rankings: [{ rank: 1, userId: 7, acceptedCount: 3, isMe: true }],
+      myRanking: null,
+      totalMembers: 4,
+    })
+  })
+})
+
+describe('myChallengeQuery — 진행 중 · 종료 필터 (선택지 4-A)', () => {
+  it('진행 중은 END_IMMINENT 정렬 — 서버가 ENDED를 뺀다. status는 보내지 않는다', () => {
+    expect(myChallengeQuery('ongoing')).toEqual({ sort: 'END_IMMINENT' })
+  })
+
+  it('종료는 status=ENDED만 — END_IMMINENT와 함께 보내면 빈 결과다', () => {
+    expect(myChallengeQuery('ended')).toEqual({ status: 'ENDED' })
+  })
+})
+
+describe('요청', () => {
+  beforeEach(() => mockedGet.mockReset())
+
+  it('내 챌린지 — 필터 쿼리와 페이지를 함께 보낸다', async () => {
+    mockedGet.mockResolvedValue(page([RAW]))
+    const result = await getMyChallenges('ongoing', { page: 2, size: 12 })
+
+    expect(mockedGet).toHaveBeenCalledWith('/challenges/me', {
+      params: { sort: 'END_IMMINENT', page: 2, size: 12 },
+    })
+    expect(result.content[0].myRole).toBeNull()
+  })
+
+  it('둘러보기 — 검색 · 카테고리 · 정렬을 보내지 않는다(UI가 v2)', async () => {
+    mockedGet.mockResolvedValue(page([]))
+    await getPublicChallenges({ page: 0, size: 12 })
+
+    expect(mockedGet).toHaveBeenCalledWith('/challenges', { params: { page: 0, size: 12 } })
+  })
+
+  it('랭킹 — limit을 쿼리로', async () => {
+    mockedGet.mockResolvedValue({
+      data: {
+        success: true,
+        message: '',
+        data: { rankings: [], myRanking: null, totalMembers: 0 },
+      },
+    })
+    await getChallengeRanking(5, 1)
+
+    expect(mockedGet).toHaveBeenCalledWith('/challenges/5/ranking', { params: { limit: 1 } })
+  })
+})
