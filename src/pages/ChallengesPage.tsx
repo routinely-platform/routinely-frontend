@@ -265,21 +265,27 @@ const BrowseTab = () => {
 
   const handleJoined = () => {
     joinedIndex.current = openedIndex.current
+    joinedId.current = joining?.challengeId ?? null
     setJoining(null)
   }
 
-  // 참여 확인창은 목록을 다시 받은 뒤에 닫힌다 — 그때는 연 버튼(카드)이 이미 없어 포커스가 body로 떨어진다.
-  // 같은 자리의 다음 카드 제목으로, 카드가 없으면 '둘러보기' 탭으로 옮긴다. 정리 effect(연 자리로 포커스) 뒤에 돈다
+  // 참여한 카드가 목록에서 빠지면 버튼이 사라져 포커스가 body로 떨어진다. 같은 자리의 다음 카드 제목으로,
+  // 카드가 없으면 '둘러보기' 탭으로 옮긴다. 카드가 빠지는 재렌더는 창이 닫힌 뒤에 올 수 있다 — 그때는 닫히는 순간
+  // 아직 남은 [참여하기]로 포커스가 돌아갔다가 사라진다. 그래서 목록에서 빠진 것을 확인한 뒤에 판정한다
+  const joinedId = useRef<number | null>(null)
+  const pages = query.data?.pages
   useEffect(() => {
     const index = joinedIndex.current
     if (joining !== null || index === null) return
+    if (flattenChallengePages(pages).some((c) => c.challengeId === joinedId.current)) return
     joinedIndex.current = null
+    joinedId.current = null
     if (document.activeElement && document.activeElement !== document.body) return
     const titles = document.querySelectorAll<HTMLElement>(`[${CHALLENGE_TITLE_ATTR}]`)
     // 마지막 카드였으면 같은 자리에 올 카드가 없다 — 탭으로
     const next = index >= 0 ? titles[index] : undefined
     ;(next ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
-  }, [joining])
+  }, [joining, pages])
 
   return (
     <>

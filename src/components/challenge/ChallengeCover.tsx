@@ -19,6 +19,8 @@ interface ChallengeCoverProps {
   categoryCode: string
   /** 둘러보기만 — 처음 보는 챌린지라 카테고리가 판단 재료다 */
   showCategory: boolean
+  /** 상세 머리처럼 크기를 바꿀 때 */
+  className?: string
 }
 
 /**
@@ -31,11 +33,12 @@ const ChallengeCover = ({
   category,
   categoryCode,
   showCategory,
+  className,
 }: ChallengeCoverProps) => {
   const meta = CHALLENGE_STATUS_META[status]
 
   return (
-    <div className={styles.cover}>
+    <div className={cn(styles.cover, className)}>
       {imageUrl ? (
         <>
           {/* 장식이다 — 제목이 바로 아래에 있다 */}

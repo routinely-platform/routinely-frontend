@@ -1,20 +1,15 @@
 import { Link } from 'react-router-dom'
 import shared from '@/components/routine/routine.module.css'
 import { useMyChallengeRank } from '@/hooks/useChallenges'
-import { isStaleSince, useMonthExecutions } from '@/hooks/useExecutions'
+import { useTodayVerification } from '@/hooks/useTodayVerification'
 import type { ChallengeSummary } from '@/types/challenge'
 import type { Category, Routine } from '@/types/routine'
-import { formatShortDate, monthOf } from '@/utils/calendar'
-import {
-  CHALLENGE_DETAIL_ATTR,
-  challengeProgress,
-  daysUntilStart,
-  todayAction,
-  type TodayAction,
-} from '@/utils/challenge'
+import { CHALLENGE_DETAIL_ATTR, challengeProgress } from '@/utils/challenge'
 import { cn } from '@/utils/cn'
 import { scheduleLabel } from '@/utils/routine'
 import ChallengeCover from './ChallengeCover'
+import ChallengeProgressText from './ChallengeProgressText'
+import TodayVerify from './TodayVerify'
 import styles from './challenge.module.css'
 
 interface MyChallengeCardProps {
@@ -48,56 +43,15 @@ interface TodayActionsProps {
   onVerify: MyChallengeCardProps['onVerify']
 }
 
-/**
- * 오늘 인증 자리 — 진행 중이고 내 루틴이 있을 때만 그린다(훅을 조건부로 부르지 않으려고 따로 뺐다).
- * 오늘 행은 이번 달 조회에서 찾는다 — 루틴 상세의 달력 · "오늘 인증하기"와 같은 캐시다
- */
+/** 오늘 인증 자리 — 진행 중이고 내 루틴이 있을 때만 그린다(훅을 조건부로 부르지 않으려고 따로 뺐다) */
 const TodayActions = ({ challenge, routine, today, savedAt, onVerify }: TodayActionsProps) => {
-  const query = useMonthExecutions(routine.routineId, monthOf(today))
-  const execution = query.data?.find((e) => e.scheduledDate === today)
-  const action: TodayAction = todayAction(
-    challenge,
-    routine,
-    execution,
-    isStaleSince(savedAt, query.dataUpdatedAt)
-  )
+  const action = useTodayVerification(challenge, routine, today, savedAt)
 
   return (
     <div className={styles.actions}>
-      {action === 'verify' && (
-        <button
-          type="button"
-          className={cn(shared.btn, shared.btnPrimary, shared.btnSm)}
-          onClick={() => onVerify(routine, challenge.challengeId)}
-        >
-          오늘 인증하기
-        </button>
-      )}
-      {action === 'done' && <span className={styles.doneText}>✓ 오늘 인증함</span>}
+      <TodayVerify action={action} onVerify={() => onVerify(routine, challenge.challengeId)} />
       <DetailLink challengeId={challenge.challengeId} short={action !== 'none'} />
     </div>
-  )
-}
-
-/** 진행 · 끝 — 진행 중이면 일차와 D-day, 시작 전이면 남은 날, 종료면 기간과 일수 */
-const ProgressText = ({ challenge, today }: { challenge: ChallengeSummary; today: string }) => {
-  if (challenge.status === 'ACTIVE') {
-    const { day, total, dDay } = challengeProgress(challenge, today)
-    return (
-      <span className={styles.num}>
-        <b className={styles.strong}>{day}일차</b> / {total}일 · <b>D-{dDay}</b>
-      </span>
-    )
-  }
-  if (challenge.status === 'WAITING') {
-    const days = daysUntilStart(challenge, today)
-    return <span className={styles.num}>{days === 0 ? '오늘 시작' : `${days}일 뒤 시작`}</span>
-  }
-  return (
-    <span className={styles.num}>
-      {formatShortDate(challenge.startedAt, today)} ~ {formatShortDate(challenge.endedAt, today)} ·{' '}
-      <b className={styles.strong}>{challengeProgress(challenge, today).total}일 완주</b>
-    </span>
   )
 }
 
@@ -172,7 +126,7 @@ const MyChallengeCard = ({
             <span className={styles.rowIcon} aria-hidden="true">
               🏁
             </span>
-            <ProgressText challenge={challenge} today={today} />
+            <ChallengeProgressText challenge={challenge} today={today} />
           </li>
           {challenge.status !== 'WAITING' && <RankRow challengeId={challenge.challengeId} />}
         </ul>

@@ -1,13 +1,17 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
+  getChallengeDetail,
   getChallengeRanking,
   getMyChallenges,
   getPublicChallenges,
   joinChallenge,
+  leaveChallenge,
 } from '@/api/challenge'
+import axios from 'axios'
 import { getApiErrorPayload } from '@/components/auth/authFormErrors'
 import type { ChallengePage, ChallengeSummary, MyChallengeFilter } from '@/types/challenge'
+import { MY_ROUTINES_QUERY_KEY } from './useRoutines'
 
 /** 챌린지 쿼리 전부의 접두사 — 참여 · 탈퇴 뒤 이것 하나로 목록 · 랭킹을 다시 받는다 */
 export const CHALLENGES_QUERY_KEY = ['challenges'] as const
@@ -54,6 +58,23 @@ export function useMyChallenges(filter: MyChallengeFilter) {
   })
 }
 
+/** 4xx는 다시 보내도 같은 답이다(403 멤버 아님 · 404 없음) — 네트워크 · 5xx만 한 번 더 */
+const retryUnlessClientError = (failureCount: number, error: unknown) => {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined
+  if (status !== undefined && status >= 400 && status < 500) return false
+  return failureCount < 1
+}
+
+export function useChallengeDetail(challengeId: number) {
+  return useQuery({
+    queryKey: [...CHALLENGES_QUERY_KEY, challengeId, 'detail'],
+    queryFn: () => getChallengeDetail(challengeId),
+    retry: retryUnlessClientError,
+    // 잘못된 id(숫자가 아님 · 0 이하)는 화면이 404로 처리한다 — 요청하지 않는다
+    enabled: challengeId > 0,
+  })
+}
+
 /**
  * 카드의 내 순위 (WORKPLAN 하위 결정 b) — 목록 응답에 순위가 없어 카드마다 랭킹을 부른다.
  * 상위 목록은 쓰지 않아 `limit=1`(0은 서버가 400). `myRanking`은 상위에 들었는지와 무관하게 온다
@@ -90,6 +111,24 @@ export function useJoinChallenge(challengeId: number) {
     onError: (error) => {
       const code = getApiErrorPayload(error)?.errorCode
       if (code && STALE_JOIN_CODES.has(code)) void refresh()
+    },
+  })
+}
+
+/**
+ * 탈퇴 — 성공하면 화면이 목록으로 떠난다.
+ * 챌린지 쿼리는 다시 받지 않고 낡았다고만 표시한다(`refetchType: 'none'`): 지금 보는 상세를 다시 받으면
+ * 이미 멤버가 아니라 403이 되어, 목록으로 떠나기 전에 "멤버만 볼 수 있어요"가 잠깐 보인다.
+ * 목록은 화면에 다시 붙을 때 낡은 것을 보고 새로 받는다. 챌린지 루틴은 탈퇴 이벤트로 비활성화되므로 루틴 목록도 낡음 처리한다
+ */
+export function useLeaveChallenge(challengeId: number) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => leaveChallenge(challengeId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY, refetchType: 'none' })
+      void queryClient.invalidateQueries({ queryKey: MY_ROUTINES_QUERY_KEY, refetchType: 'none' })
     },
   })
 }

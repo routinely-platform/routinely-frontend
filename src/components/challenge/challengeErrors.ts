@@ -21,3 +21,25 @@ export function joinErrorMessage(error: unknown): string {
   const code = getApiErrorPayload(error)?.errorCode
   return (code && JOIN_MESSAGES[code]) || JOIN_FALLBACK_MESSAGE
 }
+
+/** 탈퇴 실패 — 다른 기기에서 먼저 나갔거나 챌린지가 사라졌다 */
+const LEAVE_MESSAGES: Record<string, string> = {
+  NOT_CHALLENGE_MEMBER: '이미 나간 챌린지예요.',
+  CHALLENGE_NOT_FOUND: '챌린지를 찾을 수 없어요.',
+}
+
+export const LEAVE_FALLBACK_MESSAGE = '나가지 못했어요. 잠시 후 다시 시도해 주세요.'
+
+export function leaveErrorMessage(error: unknown): string {
+  if (axios.isAxiosError(error) && !error.response) return NETWORK_MESSAGE
+  const code = getApiErrorPayload(error)?.errorCode
+  return (code && LEAVE_MESSAGES[code]) || LEAVE_FALLBACK_MESSAGE
+}
+
+/** 상세 조회 실패의 종류 — 화면이 셋으로 가른다 */
+export function detailErrorKind(error: unknown): 'notMember' | 'notFound' | 'other' {
+  const code = getApiErrorPayload(error)?.errorCode
+  if (code === 'NOT_CHALLENGE_MEMBER') return 'notMember'
+  if (code === 'CHALLENGE_NOT_FOUND') return 'notFound'
+  return 'other'
+}
