@@ -12,7 +12,7 @@ import { flattenChallengePages, useMyChallenges, usePublicChallenges } from '@/h
 import { useMyRoutines } from '@/hooks/useRoutines'
 import type { ChallengePage, ChallengeSummary, MyChallengeFilter } from '@/types/challenge'
 import type { Routine } from '@/types/routine'
-import { CHALLENGE_DETAIL_ATTR, routinesByChallenge } from '@/utils/challenge'
+import { CHALLENGE_DETAIL_ATTR, CHALLENGE_TITLE_ATTR, routinesByChallenge } from '@/utils/challenge'
 import { cn } from '@/utils/cn'
 import { serverToday } from '@/utils/routine'
 import pageStyles from './RoutinesPage.module.css'
@@ -72,6 +72,7 @@ interface ListQuery {
   refetch: () => unknown
   hasNextPage: boolean
   fetchNextPage: () => unknown
+  isFetching: boolean
   isFetchingNextPage: boolean
   isFetchNextPageError: boolean
 }
@@ -116,7 +117,8 @@ const ChallengeList = ({
             type="button"
             className={cn(shared.btn, shared.btnOutline)}
             onClick={() => void query.fetchNextPage()}
-            disabled={query.isFetchingNextPage}
+            // 목록이 무엇이든 불러오는 중이면 막는다 — fetchNextPage는 진행 중인 재조회(참여 직후 등)를 취소한다
+            disabled={query.isFetching}
           >
             {query.isFetchingNextPage ? '불러오는 중...' : '더 보기'}
           </button>
@@ -131,16 +133,25 @@ const ChallengeList = ({
 interface VerifyTarget {
   routine: Routine
   challengeId: number
+  /** 연 순간의 오늘 — 열어 둔 채 자정을 넘겨도 쓰던 메모가 다음 날 인증으로 가지 않는다(루틴 상세와 같다) */
+  date: string
 }
+
+/** 루틴 id → 방금 인증을 저장한 시각 */
+type SavedTimes = Map<number, number>
 
 const MineTab = ({
   filter,
   onFilterChange,
   onBrowse,
+  saved,
+  onSaved,
 }: {
   filter: MyChallengeFilter
   onFilterChange: (filter: MyChallengeFilter) => void
   onBrowse: () => void
+  saved: SavedTimes
+  onSaved: (routineId: number, savedAt: number) => void
 }) => {
   const query = useMyChallenges(filter)
   // 오늘 인증을 조립하는 데 쓴다 — 실패해도 목록은 그대로 보이고 인증 버튼만 빠진다
@@ -148,7 +159,6 @@ const MineTab = ({
   const categoryOf = useCategoryLookup()
   const today = serverToday()
   const [target, setTarget] = useState<VerifyTarget | null>(null)
-  const [saved, setSaved] = useState<Map<number, number>>(new Map())
   const closed = useRef<VerifyTarget | null>(null)
 
   const close = () => {
@@ -212,7 +222,9 @@ const MineTab = ({
               today={today}
               routine={routine}
               savedAt={routine && saved.get(routine.routineId)}
-              onVerify={(r, challengeId) => setTarget({ routine: r, challengeId })}
+              onVerify={(r, challengeId) =>
+                setTarget({ routine: r, challengeId, date: serverToday() })
+              }
             />
           )
         }}
@@ -220,14 +232,12 @@ const MineTab = ({
 
       {target && (
         <ExecutionDialog
-          key={target.routine.routineId}
+          key={`${target.routine.routineId}-${target.date}`}
           routine={target.routine}
-          date={today}
+          date={target.date}
           today={today}
           onClose={close}
-          onSaved={(_, savedAt) =>
-            setSaved((prev) => new Map(prev).set(target.routine.routineId, savedAt))
-          }
+          onSaved={(_, savedAt) => onSaved(target.routine.routineId, savedAt)}
         />
       )}
     </>
@@ -241,6 +251,35 @@ const BrowseTab = () => {
   const categoryOf = useCategoryLookup()
   const today = serverToday()
   const [joining, setJoining] = useState<ChallengeSummary | null>(null)
+  // 참여 확인창을 연 카드의 자리 — 참여하면 닫힌 뒤 같은 자리에 온 다음 카드로 포커스를 옮긴다.
+  // 연 순간에 잰다: 참여가 끝나면 다시 받은 목록에는 그 카드가 없다
+  const openedIndex = useRef(-1)
+  const joinedIndex = useRef<number | null>(null)
+
+  const openJoin = (challenge: ChallengeSummary) => {
+    openedIndex.current = flattenChallengePages(query.data?.pages).findIndex(
+      (c) => c.challengeId === challenge.challengeId
+    )
+    setJoining(challenge)
+  }
+
+  const handleJoined = () => {
+    joinedIndex.current = openedIndex.current
+    setJoining(null)
+  }
+
+  // 참여 확인창은 목록을 다시 받은 뒤에 닫힌다 — 그때는 연 버튼(카드)이 이미 없어 포커스가 body로 떨어진다.
+  // 같은 자리의 다음 카드 제목으로, 카드가 없으면 '둘러보기' 탭으로 옮긴다. 정리 effect(연 자리로 포커스) 뒤에 돈다
+  useEffect(() => {
+    const index = joinedIndex.current
+    if (joining !== null || index === null) return
+    joinedIndex.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    const titles = document.querySelectorAll<HTMLElement>(`[${CHALLENGE_TITLE_ATTR}]`)
+    // 마지막 카드였으면 같은 자리에 올 카드가 없다 — 탭으로
+    const next = index >= 0 ? titles[index] : undefined
+    ;(next ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
+  }, [joining])
 
   return (
     <>
@@ -265,7 +304,7 @@ const BrowseTab = () => {
             challenge={challenge}
             category={categoryOf(challenge.categoryCode)}
             today={today}
-            onJoin={setJoining}
+            onJoin={openJoin}
           />
         )}
       />
@@ -275,8 +314,8 @@ const BrowseTab = () => {
           challenge={joining}
           today={today}
           onClose={() => setJoining(null)}
-          // 참여하면 서버가 둘러보기에서 뺀다 — 목록을 다시 받으면 카드가 사라진다
-          onJoined={() => setJoining(null)}
+          // 참여하면 서버가 둘러보기에서 뺀다 — 다시 받은 목록에서 카드가 사라진다
+          onJoined={handleJoined}
         />
       )}
     </>
@@ -290,6 +329,11 @@ export default function ChallengesPage() {
   const [params, setParams] = useSearchParams()
   const tab = parseTab(params.get('tab'))
   const filter = parseFilter(params.get('filter'))
+
+  // 방금 인증한 루틴 — 탭을 오가도 남게 페이지가 갖는다. 다시 받기에 실패한 낡은 '오늘 인증하기'를 계속 막는다
+  const [saved, setSaved] = useState<SavedTimes>(new Map())
+  const markSaved = (routineId: number, savedAt: number) =>
+    setSaved((prev) => new Map(prev).set(routineId, savedAt))
 
   const showTab = (next: Tab) => setParams(next === 'browse' ? { tab: 'browse' } : {})
   const showFilter = (next: MyChallengeFilter) =>
@@ -325,7 +369,13 @@ export default function ChallengesPage() {
         </div>
 
         {tab === 'mine' ? (
-          <MineTab filter={filter} onFilterChange={showFilter} onBrowse={() => showTab('browse')} />
+          <MineTab
+            filter={filter}
+            onFilterChange={showFilter}
+            onBrowse={() => showTab('browse')}
+            saved={saved}
+            onSaved={markSaved}
+          />
         ) : (
           <BrowseTab />
         )}

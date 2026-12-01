@@ -7,6 +7,9 @@ import { daysBetween } from './routine'
 /** 카드의 상세 링크에 붙는 속성 — 대화상자를 닫은 뒤 누른 버튼이 사라졌으면 페이지가 이것으로 포커스를 옮긴다 */
 export const CHALLENGE_DETAIL_ATTR = 'data-challenge-detail'
 
+/** 둘러보기 카드의 제목 링크 — 참여해서 카드가 사라지면 같은 자리의 다음 카드로 포커스를 옮긴다 */
+export const CHALLENGE_TITLE_ATTR = 'data-challenge-title'
+
 type Period = Pick<ChallengeSummary, 'startedAt' | 'endedAt'>
 
 /** 기간 일수 — 양 끝 포함 (9월 1일 ~ 9월 21일 = 21일) */

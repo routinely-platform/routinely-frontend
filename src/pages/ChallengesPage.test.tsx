@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -10,7 +10,7 @@ import {
   getPublicChallenges,
   joinChallenge,
 } from '@/api/challenge'
-import { getExecutions } from '@/api/execution'
+import { completeExecution, getExecutions } from '@/api/execution'
 import { getMyRoutines } from '@/api/routine'
 import { apiError, networkError } from '@/test/axiosError'
 import type { ChallengePage, ChallengeSummary } from '@/types/challenge'
@@ -25,7 +25,7 @@ vi.mock('@/api/challenge', () => ({
   joinChallenge: vi.fn(),
 }))
 vi.mock('@/api/routine', () => ({ getMyRoutines: vi.fn() }))
-vi.mock('@/api/execution', () => ({ getExecutions: vi.fn() }))
+vi.mock('@/api/execution', () => ({ getExecutions: vi.fn(), completeExecution: vi.fn() }))
 vi.mock('@/api/category', () => ({ getCategories: vi.fn() }))
 
 const mockedGetMine = vi.mocked(getMyChallenges)
@@ -34,6 +34,7 @@ const mockedGetRanking = vi.mocked(getChallengeRanking)
 const mockedJoin = vi.mocked(joinChallenge)
 const mockedGetRoutines = vi.mocked(getMyRoutines)
 const mockedGetExecutions = vi.mocked(getExecutions)
+const mockedComplete = vi.mocked(completeExecution)
 
 const TODAY = '2026-11-30'
 const CATEGORIES: Category[] = [{ code: 'EXERCISE', name: '운동', icon: '🏃', displayOrder: 1 }]
@@ -111,6 +112,7 @@ const renderPage = (initialEntry = '/challenges') => {
       </MemoryRouter>
     </QueryClientProvider>
   )
+  return queryClient
 }
 
 const cardOf = async (title: string) =>
@@ -390,5 +392,123 @@ describe('둘러보기 탭', () => {
     expect(screen.getByRole('link', { name: '아침 러닝 21일' })).toBeInTheDocument()
     expect(mockedGetPublic).toHaveBeenLastCalledWith({ page: 1, size: 12 })
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument()
+  })
+})
+
+describe('리뷰 반영 (Codex PR ① 리뷰)', () => {
+  const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+  const setupVerifiable = () => {
+    mockedGetMine.mockResolvedValue(pageOf([challenge({})]))
+    mockedGetRoutines.mockResolvedValue([routine({})])
+    mockedGetExecutions.mockResolvedValue([todayRow(11, 'PENDING')])
+    mockedComplete.mockResolvedValue({
+      executionId: 100,
+      routineId: 11,
+      scheduledDate: TODAY,
+      status: 'COMPLETED',
+      completedAt: null,
+      photoUrl: null,
+      feedCardId: 1,
+    })
+  }
+
+  it('1 · 열어 둔 채 자정을 넘겨도 연 날짜로 인증한다', async () => {
+    const u = user()
+    setupVerifiable()
+    // 서울 23:59
+    vi.setSystemTime(new Date(`${TODAY}T14:59:00Z`))
+    const queryClient = renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '오늘 인증하기' }))
+    // 서울 00:01 — 목록이 다시 받아지며 화면이 새 오늘로 다시 그려진다
+    // 새로 받은 목록이 달라야(멤버가 늘었다) 화면이 다시 그려진다 — 같은 데이터면 React Query가 렌더를 건너뛴다
+    vi.setSystemTime(new Date(`${TODAY}T15:01:00Z`))
+    mockedGetMine.mockResolvedValue(pageOf([challenge({ currentMembers: 6 })]))
+    await act(() => queryClient.invalidateQueries())
+    await u.click(screen.getByRole('button', { name: '인증 완료' }))
+
+    await waitFor(() => expect(mockedComplete).toHaveBeenCalled())
+    expect(mockedComplete.mock.calls[0].slice(0, 2)).toEqual([11, TODAY])
+  })
+
+  it('2 · 저장 뒤 다시 받기에 실패하면 탭을 오가도 낡은 오늘 인증하기를 다시 보이지 않는다', async () => {
+    const u = user()
+    setupVerifiable()
+    renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '오늘 인증하기' }))
+    // 저장 뒤 다시 받기부터 계속 실패한다 — 캐시에는 저장 전 PENDING이 남는다
+    mockedGetExecutions.mockRejectedValue(networkError())
+    // 시계가 멈춰 있으면 저장 시각과 조회 시각이 같아진다 — 저장은 조회보다 뒤에 일어난다
+    vi.setSystemTime(new Date(`${TODAY}T03:00:30Z`))
+    await u.click(screen.getByRole('button', { name: '인증 완료' }))
+    // 오른쪽 위 ×도 이름이 '닫기'다 — 버튼 줄의 [닫기]를 누른다
+    await u.click((await screen.findAllByRole('button', { name: '닫기' })).at(-1)!)
+
+    await u.click(screen.getByRole('tab', { name: '둘러보기' }))
+    await u.click(screen.getByRole('tab', { name: '내 챌린지' }))
+
+    const card = await cardOf('아침 러닝 21일')
+    await waitFor(() => expect(mockedGetExecutions.mock.calls.length).toBeGreaterThan(2))
+    expect(within(card).queryByRole('button', { name: '오늘 인증하기' })).not.toBeInTheDocument()
+  })
+
+  it('3 · 참여 직후 목록을 다시 받는 동안 더 보기를 막는다 — 재조회를 취소하지 않게', async () => {
+    const u = user()
+    const first = pageOf(
+      [
+        challenge({ challengeId: 1, status: 'WAITING', myRole: null }),
+        challenge({ challengeId: 2, title: '물 2L', status: 'WAITING', myRole: null }),
+      ],
+      0,
+      2
+    )
+    let resolveRefetch: (page: ChallengePage) => void = () => {}
+    mockedGetPublic
+      .mockResolvedValueOnce(first)
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveRefetch = resolve)))
+    mockedJoin.mockResolvedValue()
+    renderPage('/challenges?tab=browse')
+
+    await u.click((await screen.findAllByRole('button', { name: '참여하기' }))[0])
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: '참여하기' }))
+
+    await waitFor(() => expect(mockedGetPublic).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: '더 보기', hidden: true })).toBeDisabled()
+
+    await act(async () => resolveRefetch({ ...first, content: first.content.slice(1) }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeEnabled()
+  })
+
+  it('4 · 참여한 카드가 사라지면 같은 자리의 다음 카드 제목으로 포커스를 옮긴다', async () => {
+    const u = user()
+    const a = challenge({ challengeId: 1, status: 'WAITING', myRole: null })
+    const b = challenge({ challengeId: 2, title: '물 2L', status: 'WAITING', myRole: null })
+    mockedGetPublic.mockResolvedValueOnce(pageOf([a, b])).mockResolvedValue(pageOf([b]))
+    mockedJoin.mockResolvedValue()
+    renderPage('/challenges?tab=browse')
+
+    await u.click((await screen.findAllByRole('button', { name: '참여하기' }))[0])
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: '참여하기' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: '물 2L' })).toHaveFocus()
+  })
+
+  it('4 · 마지막 카드였으면 둘러보기 탭으로 옮긴다', async () => {
+    const u = user()
+    mockedGetPublic
+      .mockResolvedValueOnce(pageOf([challenge({ status: 'WAITING', myRole: null })]))
+      .mockResolvedValue(pageOf([]))
+    mockedJoin.mockResolvedValue()
+    renderPage('/challenges?tab=browse')
+
+    await u.click(await screen.findByRole('button', { name: '참여하기' }))
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: '참여하기' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('tab', { name: '둘러보기' })).toHaveFocus()
   })
 })

@@ -3,7 +3,12 @@ import shared from '@/components/routine/routine.module.css'
 import type { ChallengeSummary } from '@/types/challenge'
 import type { Category } from '@/types/routine'
 import { formatShortDate } from '@/utils/calendar'
-import { browseAction, challengeTotalDays, seatsLeft } from '@/utils/challenge'
+import {
+  browseAction,
+  CHALLENGE_TITLE_ATTR,
+  challengeTotalDays,
+  seatsLeft,
+} from '@/utils/challenge'
 import { cn } from '@/utils/cn'
 import { scheduleLabel } from '@/utils/routine'
 import ChallengeCover from './ChallengeCover'
@@ -37,7 +42,11 @@ const BrowseChallengeCard = ({ challenge, category, today, onJoin }: BrowseChall
       <div className={styles.body}>
         <div>
           <h3 className={styles.title}>
-            <Link to={detailPath} className={styles.titleLink}>
+            <Link
+              to={detailPath}
+              className={styles.titleLink}
+              {...{ [CHALLENGE_TITLE_ATTR]: challenge.challengeId }}
+            >
               {challenge.title}
             </Link>
           </h3>

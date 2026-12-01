@@ -78,8 +78,15 @@ export function useJoinChallenge(challengeId: number) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY })
 
   return useMutation({
-    mutationFn: () => joinChallenge(challengeId),
-    onSuccess: () => void refresh(),
+    /**
+     * 참여 → 다시 받기를 한 요청처럼 묶는다 — 다시 받기가 끝날 때까지 확인창이 '참여하는 중'으로 남아,
+     * 닫힐 때는 카드가 이미 목록에서 빠져 있다(포커스를 옮길 자리를 화면이 알 수 있다).
+     * 다시 받기가 실패해도 오류로 바꾸지 않는다 — 참여는 성공했다
+     */
+    mutationFn: async () => {
+      await joinChallenge(challengeId)
+      await refresh()
+    },
     onError: (error) => {
       const code = getApiErrorPayload(error)?.errorCode
       if (code && STALE_JOIN_CODES.has(code)) void refresh()
