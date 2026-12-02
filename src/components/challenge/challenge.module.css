@@ -1,0 +1,307 @@
+/* 챌린지 카드 — 두 탭이 같은 틀(커버 · 본문 · 액션)에 다른 내용을 담는다 (screens.md §8) */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ended {
+  opacity: 0.9;
+}
+
+/* ─── 커버 ─────────────────────────────────────────────────────────── */
+
+/* 이미지가 있든 없든 높이가 같다 — 그리드 한 줄의 카드가 어긋나지 않게 */
+.cover {
+  position: relative;
+  flex-shrink: 0;
+  height: 128px;
+  overflow: hidden;
+  /* 이미지가 없을 때의 무대 — 흰색에 가까운 회색이면 이모지가 떠 보인다 */
+  background: linear-gradient(150deg, var(--coral-100), var(--sunset-300));
+}
+
+.coverImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 아래쪽 그라데이션 — 어떤 사진 위에서도 배지가 읽힌다 */
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0) 65%);
+}
+
+.coverEmoji {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -58%);
+  font-size: 44px;
+  line-height: 1;
+}
+
+.coverBadges {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.badgeWaiting {
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.badgeEnded {
+  background: var(--ink-100);
+  color: var(--ink-600);
+}
+
+.badgeCategory {
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+/* ─── 본문 ─────────────────────────────────────────────────────────── */
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px 22px;
+}
+
+.title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.titleLink {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.titleLink:hover {
+  text-decoration: underline;
+}
+
+.description {
+  display: -webkit-box;
+  margin: 5px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.clamp1 {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.clamp2 {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.rowIcon {
+  flex-shrink: 0;
+  width: 18px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rank {
+  font-weight: 700;
+  color: var(--coral-600);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.danger {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+/* 기간 진행 — 성적이 아니라 얼마나 지났나라 회색 얇은 바로 둔다(코랄 큰 숫자는 내 성적의 자리) */
+.bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.barFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink-300);
+}
+
+.grow {
+  flex: 1;
+}
+
+/* ─── 액션 ─────────────────────────────────────────────────────────── */
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.actions > * {
+  flex: 1;
+}
+
+/* 정원 참 — 버튼 모양은 남기고 눌리지 않는 것만 보인다(글자만 두면 버튼 자리가 빈 것처럼 읽힌다) */
+.btnOff {
+  background: var(--surface-2);
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+
+/* 상태는 알약이 아니다 — 같은 자리의 액션(코랄 알약)과 모양이 달라야 무엇이 버튼인지 보인다 */
+.doneText {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--success);
+}
+
+/* ─── 목록 ─────────────────────────────────────────────────────────── */
+
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 20px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.notice b {
+  color: var(--text);
+}
+
+.more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.moreError {
+  margin: 0;
+  font-size: 14px;
+  color: var(--danger);
+}
+
+/* ─── 참여 확인 ────────────────────────────────────────────────────── */
+
+.joinSub {
+  margin: 0 0 16px;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.joinList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.joinItem {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 2px 10px;
+  font-size: 15px;
+}
+
+.joinItem > :first-child {
+  grid-row: span 2;
+}
+
+.joinItemSub {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.joinNote {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.joinNote p {
+  margin: 0;
+}
+
+.joinWarn {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+  color: var(--text);
+}
+
+.joinOk {
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+  color: var(--text);
+}
