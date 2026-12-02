@@ -8,6 +8,7 @@ import { getCategories } from '@/api/category'
 import { getExecutions } from '@/api/execution'
 import { getMyRoutines, getRoutineTemplates } from '@/api/routine'
 import { getMyProfile } from '@/api/user'
+import ChallengeNewPage from '@/pages/ChallengeNewPage'
 import LoginPage from '@/pages/LoginPage'
 import ProfilePage from '@/pages/ProfilePage'
 import RoutineDetailPage from '@/pages/RoutineDetailPage'
@@ -131,6 +132,23 @@ const SCENARIOS: ImeScenario[] = [
       ),
     open: async () => {
       await screen.findByDisplayValue('아침 러닝')
+    },
+  },
+  {
+    // 챌린지 이름 · 설명 · 루틴 이름에 글자 수 카운터가 붙고, 요일 경고 · 종료일 범위가 값을 구독해도 입력은 그대로여야 한다
+    name: '챌린지 만들기 폼',
+    files: [
+      '/src/components/challenge/ChallengeForm.tsx',
+      '/src/components/routine/DefinitionFields.tsx',
+    ],
+    render: () =>
+      withQuery(
+        <MemoryRouter initialEntries={['/challenges/new']}>
+          <ChallengeNewPage />
+        </MemoryRouter>
+      ),
+    open: async () => {
+      await screen.findByLabelText('챌린지 이름')
     },
   },
   {
