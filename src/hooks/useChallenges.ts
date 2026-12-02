@@ -8,7 +8,9 @@ import {
   getPublicChallenges,
   joinChallenge,
   leaveChallenge,
+  updateChallenge,
   type CreateChallengeRequest,
+  type UpdateChallengeRequest,
 } from '@/api/challenge'
 import axios from 'axios'
 import { getApiErrorPayload } from '@/components/auth/authFormErrors'
@@ -180,6 +182,27 @@ export function useCreateChallenge() {
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY, refetchType: 'none' })
       queryClient.setQueryData<ChallengeDetail>(detailKey(created.challengeId), created)
+    },
+  })
+}
+
+/**
+ * 방장 수정 — 응답이 상세와 같은 모양이라 상세 캐시를 바로 바꾼다. 목록은 낡음 표시만.
+ * 서버가 거절하면(그사이 누가 참여해 2명이 됨 · 시작됨) 상세를 다시 받아 잠금 상태를 서버에 맞춘다
+ */
+export function useUpdateChallenge(challengeId: number) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (body: UpdateChallengeRequest) => updateChallenge(challengeId, body),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY, refetchType: 'none' })
+      queryClient.setQueryData<ChallengeDetail>(detailKey(challengeId), updated)
+    },
+    onError: (error) => {
+      if (axios.isAxiosError(error) && error.response) {
+        void queryClient.invalidateQueries({ queryKey: detailKey(challengeId) })
+      }
     },
   })
 }

@@ -9,6 +9,7 @@ import {
   getChallengeRanking,
   joinChallenge,
   leaveChallenge,
+  updateChallenge,
 } from '@/api/challenge'
 import { completeExecution, getExecutions } from '@/api/execution'
 import { getMyRoutines } from '@/api/routine'
@@ -22,6 +23,7 @@ vi.mock('@/api/challenge', () => ({
   getChallengeRanking: vi.fn(),
   joinChallenge: vi.fn(),
   leaveChallenge: vi.fn(),
+  updateChallenge: vi.fn(),
 }))
 vi.mock('@/api/routine', () => ({ getMyRoutines: vi.fn() }))
 vi.mock('@/api/execution', () => ({ getExecutions: vi.fn(), completeExecution: vi.fn() }))
@@ -31,6 +33,7 @@ const mockedDetail = vi.mocked(getChallengeDetail)
 const mockedRanking = vi.mocked(getChallengeRanking)
 const mockedJoin = vi.mocked(joinChallenge)
 const mockedLeave = vi.mocked(leaveChallenge)
+const mockedUpdate = vi.mocked(updateChallenge)
 const mockedRoutines = vi.mocked(getMyRoutines)
 const mockedExecutions = vi.mocked(getExecutions)
 
@@ -503,4 +506,139 @@ describe('리뷰 반영 (Codex PR ② 리뷰)', () => {
       expect(mockedDetail).not.toHaveBeenCalled()
     }
   )
+})
+
+describe('방장 설정 · 수정', () => {
+  const leader = (overrides: Partial<ChallengeDetail> = {}) =>
+    detail({
+      myRole: 'LEADER',
+      status: 'WAITING',
+      currentMembers: 1,
+      startedAt: '2026-12-05',
+      endedAt: '2026-12-25',
+      ...overrides,
+    })
+
+  it('일반 멤버에게는 방장 설정이 없다', async () => {
+    mockedDetail.mockResolvedValue(detail())
+    renderPage()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('region', { name: '방장 설정' })).not.toBeInTheDocument()
+  })
+
+  it('시작 뒤에는 한 줄 안내만 — 수정 버튼이 없다', async () => {
+    mockedDetail.mockResolvedValue(leader({ status: 'ACTIVE', currentMembers: 3 }))
+    renderPage()
+
+    const card = await screen.findByRole('region', { name: '방장 설정' })
+    expect(card).toHaveTextContent('시작한 뒤에는 어떤 항목도 수정할 수 없어요.')
+    expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('혼자 — 모든 칸을 바꾸고, 바꾼 필드만 보낸다. 저장하면 상세가 바뀐다', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader())
+    mockedUpdate.mockResolvedValue(leader({ title: '새벽 러닝 21일', maxMembers: 12 }))
+    renderPage()
+
+    const card = await screen.findByRole('region', { name: '방장 설정' })
+    expect(card).toHaveTextContent('아직 혼자예요.')
+    await u.click(within(card).getByRole('button', { name: '챌린지 수정' }))
+    const dialog = screen.getByRole('dialog', { name: '챌린지 수정' })
+
+    const title = within(dialog).getByLabelText('챌린지 이름')
+    await u.clear(title)
+    await u.type(title, '새벽 러닝 21일')
+    const members = within(dialog).getByLabelText('최대 인원')
+    await u.clear(members)
+    await u.type(members, '12')
+    // 카테고리 · 반복 주기는 언제나 잠겨 있다
+    expect(
+      within(dialog).getByText('참여자가 보고 동의한 조건이라 언제나 바꿀 수 없어요')
+    ).toBeVisible()
+    await u.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mockedUpdate).toHaveBeenCalledWith(5, { title: '새벽 러닝 21일', maxMembers: 12 })
+    expect(screen.getByRole('heading', { level: 1, name: '새벽 러닝 21일' })).toBeVisible()
+  })
+
+  it('멤버 2명 이상 — 이름 · 기간 · 루틴 이름은 잠기고 이유를 보인다, 정원은 줄일 수 없다', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader({ currentMembers: 3 }))
+    renderPage()
+
+    const card = await screen.findByRole('region', { name: '방장 설정' })
+    expect(card).toHaveTextContent('정원 — 늘리는 것만')
+    // 방장 · 멤버 2명 이상은 나가기를 두지 않는다(P2-3)
+    expect(screen.queryByRole('button', { name: '챌린지 나가기' })).not.toBeInTheDocument()
+    await u.click(within(card).getByRole('button', { name: '챌린지 수정' }))
+    const dialog = screen.getByRole('dialog', { name: '챌린지 수정' })
+
+    expect(within(dialog).queryByLabelText('챌린지 이름')).not.toBeInTheDocument()
+    expect(within(dialog).getByText('멤버가 참여한 뒤에는 이름을 바꿀 수 없어요')).toBeVisible()
+    expect(within(dialog).getByText('멤버가 참여한 뒤에는 기간을 바꿀 수 없어요')).toBeVisible()
+    expect(
+      within(dialog).getByText('멤버가 참여한 뒤에는 루틴 이름을 바꿀 수 없어요')
+    ).toBeVisible()
+    expect(within(dialog).queryByLabelText('시작일')).not.toBeInTheDocument()
+
+    const members = within(dialog).getByLabelText('최대 인원')
+    await u.clear(members)
+    await u.type(members, '8')
+    await u.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    expect(
+      await within(dialog).findByText(
+        '정원은 지금(10명)보다 줄일 수 없어요. 20명까지 늘릴 수 있어요.'
+      )
+    ).toBeInTheDocument()
+    expect(mockedUpdate).not.toHaveBeenCalled()
+  })
+
+  it('멤버 2명 이상인데 정원이 이미 20명이면 정원도 잠긴다', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader({ currentMembers: 3, maxMembers: 20 }))
+    renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '챌린지 수정' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByLabelText('최대 인원')).not.toBeInTheDocument()
+    expect(within(dialog).getByText('이미 최대 인원(20명)이라 더 늘릴 수 없어요')).toBeVisible()
+  })
+
+  it('바꾼 게 없으면 요청하지 않고 닫는다', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader())
+    renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '챌린지 수정' }))
+    await u.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mockedUpdate).not.toHaveBeenCalled()
+  })
+
+  it('그사이 누가 참여해 서버가 거절하면 서버 문구를 보이고 상세를 다시 받는다', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader())
+    mockedUpdate.mockRejectedValue(
+      apiError(400, {
+        success: false,
+        message: '다른 멤버가 있어 제목을 변경할 수 없습니다.',
+        errorCode: 'VALIDATION_FAILED',
+      })
+    )
+    renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '챌린지 수정' }))
+    const dialog = screen.getByRole('dialog')
+    await u.type(within(dialog).getByLabelText('챌린지 이름'), '!')
+    await u.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    expect(
+      await within(dialog).findByText('다른 멤버가 있어 제목을 변경할 수 없습니다.')
+    ).toBeInTheDocument()
+    await waitFor(() => expect(mockedDetail).toHaveBeenCalledTimes(2))
+  })
 })

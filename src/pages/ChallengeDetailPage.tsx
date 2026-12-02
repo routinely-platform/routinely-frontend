@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import ChallengeCover from '@/components/challenge/ChallengeCover'
 import ChallengeProgressText from '@/components/challenge/ChallengeProgressText'
 import JoinChallengeDialog from '@/components/challenge/JoinChallengeDialog'
+import EditChallengeDialog from '@/components/challenge/EditChallengeDialog'
 import LeaveChallengeDialog from '@/components/challenge/LeaveChallengeDialog'
 import TodayVerify from '@/components/challenge/TodayVerify'
 import cardStyles from '@/components/challenge/challenge.module.css'
@@ -20,7 +21,9 @@ import { formatShortDate } from '@/utils/calendar'
 import {
   challengeTotalDays,
   detailAction,
+  leaderEditMode,
   leaveVariant,
+  type LeaderEditMode,
   type LeaveVariant,
   routinesByChallenge,
   seatsLeft,
@@ -87,6 +90,49 @@ const RoutineToday = ({
   return <TodayVerify action={action} onVerify={() => onVerify(date)} />
 }
 
+// ─── 방장 설정 ─────────────────────────────────────────────────────────
+
+/**
+ * 방장 설정 — 무엇을 바꿀 수 있는지를 열기 전에 보인다(잠긴 필드는 이유 표시 · 이슈 #15 방장 수정 표).
+ * 시작 뒤에는 수정 버튼 없이 한 줄 안내만 둔다 (WORKPLAN P4-2)
+ */
+const LeaderSettings = ({ mode, onEdit }: { mode: LeaderEditMode; onEdit: () => void }) => (
+  <section className={styles.leader} aria-labelledby="leader-settings">
+    <h2 id="leader-settings" className={styles.asideTitle}>
+      방장 설정
+    </h2>
+    {mode === 'locked' ? (
+      <p className={styles.leaderNote}>
+        <span aria-hidden="true">🔒</span> 시작한 뒤에는 <b>어떤 항목도 수정할 수 없어요.</b>
+      </p>
+    ) : (
+      <>
+        {mode === 'full' ? (
+          <p className={styles.leaderNote}>
+            아직 혼자예요. <b>제목·설명·정원·기간·루틴 제목</b>을 모두 바꿀 수 있어요.
+          </p>
+        ) : (
+          <ul className={styles.leaderList}>
+            <li>✏️ 설명 — 바꿀 수 있어요</li>
+            <li>✏️ 정원 — 늘리는 것만</li>
+            <li className={styles.leaderLocked}>🔒 기간 — 멤버가 참여한 뒤에는 바꿀 수 없어요</li>
+            <li className={styles.leaderLocked}>
+              🔒 카테고리 · 반복 주기 · 목표 횟수 — 언제나 변경 불가
+            </li>
+          </ul>
+        )}
+        <button
+          type="button"
+          className={cn(shared.btn, shared.btnOutline, shared.btnSm, styles.wide)}
+          onClick={onEdit}
+        >
+          챌린지 수정
+        </button>
+      </>
+    )}
+  </section>
+)
+
 // ─── 화면 ──────────────────────────────────────────────────────────────
 
 interface VerifyTarget {
@@ -103,11 +149,13 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
   const routine = routinesByChallenge(useMyRoutines().data ?? []).get(challenge.challengeId)
   const action = detailAction(challenge)
   const leave = leaveVariant(challenge)
+  const editMode = leaderEditMode(challenge)
   const left = seatsLeft(challenge)
 
   const [joining, setJoining] = useState(false)
   // 연 순간의 탈퇴 안내 — 창이 열린 동안 상세가 다시 받아져 안내가 바뀌어도 창은 남아 바뀐 것을 알린다
   const [leaving, setLeaving] = useState<LeaveVariant | null>(null)
+  const [editing, setEditing] = useState(false)
   const [verify, setVerify] = useState<VerifyTarget | null>(null)
   // 방금 인증한 루틴 — 화면을 떠났다 와도 남는 전역 UI 상태(PR ② 리뷰 4)
   const markSaved = useExecutionSaveStore((state) => state.markSaved)
@@ -235,14 +283,18 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
         </aside>
       )}
 
-      {leave && (
+      {(leave || editMode) && (
         <aside
           className={cn(shared.card, styles.extras, action === 'none' && styles.extrasOnly)}
           aria-label="부가 정보"
         >
-          <button type="button" className={styles.leaveButton} onClick={() => setLeaving(leave)}>
-            챌린지 나가기
-          </button>
+          {editMode && <LeaderSettings mode={editMode} onEdit={() => setEditing(true)} />}
+          {/* 되돌릴 수 없는 행동은 부가정보의 맨 아래 — 좁은 화면에서도 위로 올리지 않는다 */}
+          {leave && (
+            <button type="button" className={styles.leaveButton} onClick={() => setLeaving(leave)}>
+              챌린지 나가기
+            </button>
+          )}
         </aside>
       )}
 
@@ -258,6 +310,13 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
             joinClosed.current = { action }
             setJoining(false)
           }}
+        />
+      )}
+      {editing && (editMode === 'full' || editMode === 'partial') && (
+        <EditChallengeDialog
+          challenge={challenge}
+          mode={editMode}
+          onClose={() => setEditing(false)}
         />
       )}
       {leaving && (

@@ -59,6 +59,9 @@
 .extras {
   grid-column: 2;
   grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 18px;
 }
 
@@ -203,4 +206,54 @@
 
 .leaveButton:hover {
   text-decoration: underline;
+}
+
+/* ─── 방장 설정 ─────────────────────────────────────────────────────── */
+
+.leader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 나가기와 경계를 둔다 — 같은 카드 안에서도 되돌릴 수 없는 행동은 따로 보인다 */
+.leader + .leaveButton {
+  align-self: flex-start;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  width: 100%;
+  text-align: left;
+}
+
+.asideTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.leaderNote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.leaderNote b {
+  color: var(--text);
+}
+
+.leaderList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.leaderLocked {
+  color: var(--text-dim);
 }
