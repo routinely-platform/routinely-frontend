@@ -13,6 +13,7 @@ import { useCategoryLookup } from '@/hooks/useCategories'
 import { useChallengeDetail } from '@/hooks/useChallenges'
 import { useMyRoutines } from '@/hooks/useRoutines'
 import { useTodayVerification } from '@/hooks/useTodayVerification'
+import { useExecutionSaveStore } from '@/stores/executionSaveStore'
 import type { ChallengeDetail } from '@/types/challenge'
 import type { Routine } from '@/types/routine'
 import { formatShortDate } from '@/utils/calendar'
@@ -20,6 +21,7 @@ import {
   challengeTotalDays,
   detailAction,
   leaveVariant,
+  type LeaveVariant,
   routinesByChallenge,
   seatsLeft,
 } from '@/utils/challenge'
@@ -73,26 +75,23 @@ const RoutineToday = ({
   challenge,
   routine,
   today,
-  savedAt,
   onVerify,
 }: {
   challenge: ChallengeDetail
   routine: Routine
   today: string
-  savedAt: number | undefined
-  onVerify: () => void
-}) => (
-  <TodayVerify
-    action={useTodayVerification(challenge, routine, today, savedAt)}
-    onVerify={onVerify}
-  />
-)
+  /** `date`는 버튼이 가리키는 날짜 — 클릭 시각이 아니다(자정을 넘겨 눌러도 그 날로 연다) */
+  onVerify: (date: string) => void
+}) => {
+  const { action, date } = useTodayVerification(challenge, routine, today)
+  return <TodayVerify action={action} onVerify={() => onVerify(date)} />
+}
 
 // ─── 화면 ──────────────────────────────────────────────────────────────
 
 interface VerifyTarget {
   routine: Routine
-  /** 연 순간의 오늘 — 열어 둔 채 자정을 넘겨도 날짜가 바뀌지 않는다 */
+  /** 버튼이 가리키던 날짜 — 열어 둔 채 자정을 넘겨도 바뀌지 않는다 */
   date: string
 }
 
@@ -107,9 +106,11 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
   const left = seatsLeft(challenge)
 
   const [joining, setJoining] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  // 연 순간의 탈퇴 안내 — 창이 열린 동안 상세가 다시 받아져 안내가 바뀌어도 창은 남아 바뀐 것을 알린다
+  const [leaving, setLeaving] = useState<LeaveVariant | null>(null)
   const [verify, setVerify] = useState<VerifyTarget | null>(null)
-  const [savedAt, setSavedAt] = useState<number | undefined>(undefined)
+  // 방금 인증한 루틴 — 화면을 떠났다 와도 남는 전역 UI 상태(PR ② 리뷰 4)
+  const markSaved = useExecutionSaveStore((state) => state.markSaved)
 
   /**
    * 닫은 뒤 포커스 — 누른 버튼이 사라지면 포커스가 body로 떨어진다. 그때만 제목으로 옮긴다.
@@ -119,9 +120,12 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
    * 닫힌 대화상자의 정리(연 자리로 포커스)가 끝난 뒤에 돈다
    */
   const titleRef = useRef<HTMLHeadingElement>(null)
+  /** 포커스를 잃었나 — body로 떨어졌거나, 남은 요소가 비활성으로 바뀌었다(참여하기 → 정원이 찼어요) */
   const focusTitleIfLost = () => {
-    if (document.activeElement && document.activeElement !== document.body) return
-    titleRef.current?.focus()
+    const active = document.activeElement
+    const lost = !active || active === document.body || active.matches(':disabled')
+    if (lost) titleRef.current?.focus()
+    return lost
   }
   const verifyOpen = verify !== null
   const wasVerifying = useRef(false)
@@ -135,11 +139,16 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
     focusTitleIfLost()
   }, [verifyOpen])
 
-  const joinedPending = useRef(false)
+  /**
+   * 참여 확인창이 닫힌 뒤 — 성공이든(액션이 사라진다) 실패든(정원이 차 '정원이 찼어요'로 바뀐다) 누른 버튼이
+   * 사라지거나 비활성이 될 수 있다(PR ② 리뷰 6). 그 변화가 창이 닫힌 **뒤에** 올 수도 있어, 닫힐 때의 액션을 기억해 두고
+   * 액션이 바뀔 때까지 기다렸다가 판정한다. 포커스가 살아 있는 요소에 있으면 건드리지 않는다
+   */
+  const joinClosed = useRef<{ action: typeof action } | null>(null)
   useEffect(() => {
-    if (joining || !joinedPending.current || action !== 'none') return
-    joinedPending.current = false
-    focusTitleIfLost()
+    const closed = joinClosed.current
+    if (joining || closed === null) return
+    if (focusTitleIfLost() || action !== closed.action) joinClosed.current = null
   }, [joining, action])
 
   return (
@@ -190,8 +199,7 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
                 challenge={challenge}
                 routine={routine}
                 today={today}
-                savedAt={savedAt}
-                onVerify={() => setVerify({ routine, date: serverToday() })}
+                onVerify={(date) => setVerify({ routine, date })}
               />
             )}
           </div>
@@ -232,7 +240,7 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
           className={cn(shared.card, styles.extras, action === 'none' && styles.extrasOnly)}
           aria-label="부가 정보"
         >
-          <button type="button" className={styles.leaveButton} onClick={() => setLeaving(true)}>
+          <button type="button" className={styles.leaveButton} onClick={() => setLeaving(leave)}>
             챌린지 나가기
           </button>
         </aside>
@@ -242,18 +250,21 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
         <JoinChallengeDialog
           challenge={challenge}
           today={today}
-          onClose={() => setJoining(false)}
+          onClose={() => {
+            joinClosed.current = { action }
+            setJoining(false)
+          }}
           onJoined={() => {
-            joinedPending.current = true
+            joinClosed.current = { action }
             setJoining(false)
           }}
         />
       )}
-      {leaving && leave && (
+      {leaving && (
         <LeaveChallengeDialog
           challenge={challenge}
-          variant={leave}
-          onClose={() => setLeaving(false)}
+          variant={leaving}
+          onClose={() => setLeaving(null)}
           onLeft={() => navigate('/challenges', { replace: true })}
         />
       )}
@@ -264,35 +275,40 @@ const ChallengeDetailView = ({ challenge }: { challenge: ChallengeDetail }) => {
           date={verify.date}
           today={today}
           onClose={() => setVerify(null)}
-          onSaved={(_, at) => setSavedAt(at)}
+          onSaved={(_, at) => markSaved(verify.routine.routineId, at)}
         />
       )}
     </div>
   )
 }
 
+/** 경로의 id — 앞에 0이 없는 양의 정수만. `Number()`는 "0x5" · "5e0"도 5로 바꿔 다른 챌린지를 부른다(PR ② 리뷰 7) */
+const parseChallengeId = (value: string | undefined) =>
+  value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : null
+
 const ChallengeDetailPage = () => {
   const { id } = useParams()
-  const challengeId = Number(id)
-  const valid = Number.isInteger(challengeId) && challengeId > 0
-  const query = useChallengeDetail(valid ? challengeId : -1)
+  const challengeId = parseChallengeId(id)
+  const query = useChallengeDetail(challengeId ?? -1)
 
-  if (!valid) return <NotFoundPage />
+  if (challengeId === null) return <NotFoundPage />
 
-  // 데이터가 있으면 배경 재조회가 실패해도 화면을 그대로 둔다 — 열어 둔 대화상자가 사라지지 않게 (AGENTS §6-1)
+  /**
+   * 오류의 종류로 먼저 가른다.
+   * - 멤버 아님(403) · 없음(404)은 일시 오류가 아니라 서버의 확정 답이다 — 데이터가 남아 있어도 그 화면으로 바꾼다.
+   *   탈퇴한 뒤 다시 들어오거나 다른 기기에서 나간 경우, 남은 캐시가 "챌린지 나가기"까지 보여 주면 안 된다(PR ② 리뷰 2)
+   * - 그 밖의 오류는 데이터가 있으면 화면을 그대로 둔다 — 배경 재조회 실패로 열어 둔 대화상자가 사라지지 않게 (AGENTS §6-1)
+   */
   const challenge = query.data
+  const kind = query.isError ? detailErrorKind(query.error) : null
+  if (kind === 'notFound') return <NotFoundPage />
   let content
-  if (challenge) {
+  if (kind === 'notMember') {
+    content = <MembersOnlyState />
+  } else if (challenge) {
     content = <ChallengeDetailView challenge={challenge} />
   } else if (query.isError) {
-    const kind = detailErrorKind(query.error)
-    if (kind === 'notFound') return <NotFoundPage />
-    content =
-      kind === 'notMember' ? (
-        <MembersOnlyState />
-      ) : (
-        <ErrorState onRetry={() => void query.refetch()} />
-      )
+    content = <ErrorState onRetry={() => void query.refetch()} />
   } else {
     content = <LoadingState />
   }

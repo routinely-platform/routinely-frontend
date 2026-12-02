@@ -13,6 +13,7 @@ import { useMyRoutines } from '@/hooks/useRoutines'
 import type { ChallengePage, ChallengeSummary, MyChallengeFilter } from '@/types/challenge'
 import type { Routine } from '@/types/routine'
 import { CHALLENGE_DETAIL_ATTR, CHALLENGE_TITLE_ATTR, routinesByChallenge } from '@/utils/challenge'
+import { useExecutionSaveStore } from '@/stores/executionSaveStore'
 import { cn } from '@/utils/cn'
 import { serverToday } from '@/utils/routine'
 import pageStyles from './RoutinesPage.module.css'
@@ -133,25 +134,18 @@ const ChallengeList = ({
 interface VerifyTarget {
   routine: Routine
   challengeId: number
-  /** 연 순간의 오늘 — 열어 둔 채 자정을 넘겨도 쓰던 메모가 다음 날 인증으로 가지 않는다(루틴 상세와 같다) */
+  /** 버튼이 가리키던 날짜 — 클릭 시각이 아니다. 열어 둔 채 자정을 넘겨도 쓰던 메모가 다음 날 인증으로 가지 않는다 */
   date: string
 }
-
-/** 루틴 id → 방금 인증을 저장한 시각 */
-type SavedTimes = Map<number, number>
 
 const MineTab = ({
   filter,
   onFilterChange,
   onBrowse,
-  saved,
-  onSaved,
 }: {
   filter: MyChallengeFilter
   onFilterChange: (filter: MyChallengeFilter) => void
   onBrowse: () => void
-  saved: SavedTimes
-  onSaved: (routineId: number, savedAt: number) => void
 }) => {
   const query = useMyChallenges(filter)
   // 오늘 인증을 조립하는 데 쓴다 — 실패해도 목록은 그대로 보이고 인증 버튼만 빠진다
@@ -159,6 +153,8 @@ const MineTab = ({
   const categoryOf = useCategoryLookup()
   const today = serverToday()
   const [target, setTarget] = useState<VerifyTarget | null>(null)
+  // 방금 인증한 루틴 — 탭 · 화면을 오가도 남는 전역 UI 상태. 다시 받기에 실패한 낡은 '오늘 인증하기'를 계속 막는다
+  const markSaved = useExecutionSaveStore((state) => state.markSaved)
   const closed = useRef<VerifyTarget | null>(null)
 
   const close = () => {
@@ -221,10 +217,7 @@ const MineTab = ({
               category={categoryOf(challenge.categoryCode)}
               today={today}
               routine={routine}
-              savedAt={routine && saved.get(routine.routineId)}
-              onVerify={(r, challengeId) =>
-                setTarget({ routine: r, challengeId, date: serverToday() })
-              }
+              onVerify={(r, challengeId, date) => setTarget({ routine: r, challengeId, date })}
             />
           )
         }}
@@ -237,7 +230,7 @@ const MineTab = ({
           date={target.date}
           today={today}
           onClose={close}
-          onSaved={(_, savedAt) => onSaved(target.routine.routineId, savedAt)}
+          onSaved={(_, savedAt) => markSaved(target.routine.routineId, savedAt)}
         />
       )}
     </>
@@ -336,11 +329,6 @@ export default function ChallengesPage() {
   const tab = parseTab(params.get('tab'))
   const filter = parseFilter(params.get('filter'))
 
-  // 방금 인증한 루틴 — 탭을 오가도 남게 페이지가 갖는다. 다시 받기에 실패한 낡은 '오늘 인증하기'를 계속 막는다
-  const [saved, setSaved] = useState<SavedTimes>(new Map())
-  const markSaved = (routineId: number, savedAt: number) =>
-    setSaved((prev) => new Map(prev).set(routineId, savedAt))
-
   const showTab = (next: Tab) => setParams(next === 'browse' ? { tab: 'browse' } : {})
   const showFilter = (next: MyChallengeFilter) =>
     setParams(next === 'ended' ? { filter: 'ended' } : {})
@@ -375,13 +363,7 @@ export default function ChallengesPage() {
         </div>
 
         {tab === 'mine' ? (
-          <MineTab
-            filter={filter}
-            onFilterChange={showFilter}
-            onBrowse={() => showTab('browse')}
-            saved={saved}
-            onSaved={markSaved}
-          />
+          <MineTab filter={filter} onFilterChange={showFilter} onBrowse={() => showTab('browse')} />
         ) : (
           <BrowseTab />
         )}

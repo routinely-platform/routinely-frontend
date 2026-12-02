@@ -11,6 +11,7 @@ import {
 import axios from 'axios'
 import { getApiErrorPayload } from '@/components/auth/authFormErrors'
 import type { ChallengePage, ChallengeSummary, MyChallengeFilter } from '@/types/challenge'
+import { leaveVariant, type LeaveVariant } from '@/utils/challenge'
 import { MY_ROUTINES_QUERY_KEY } from './useRoutines'
 
 /** 챌린지 쿼리 전부의 접두사 — 참여 · 탈퇴 뒤 이것 하나로 목록 · 랭킹을 다시 받는다 */
@@ -65,9 +66,11 @@ const retryUnlessClientError = (failureCount: number, error: unknown) => {
   return failureCount < 1
 }
 
+const detailKey = (challengeId: number) => [...CHALLENGES_QUERY_KEY, challengeId, 'detail']
+
 export function useChallengeDetail(challengeId: number) {
   return useQuery({
-    queryKey: [...CHALLENGES_QUERY_KEY, challengeId, 'detail'],
+    queryKey: detailKey(challengeId),
     queryFn: () => getChallengeDetail(challengeId),
     retry: retryUnlessClientError,
     // 잘못된 id(숫자가 아님 · 0 이하)는 화면이 404로 처리한다 — 요청하지 않는다
@@ -116,16 +119,41 @@ export function useJoinChallenge(challengeId: number) {
 }
 
 /**
+ * 확인창을 연 뒤 챌린지 상태가 바뀌었다 — 보여 준 안내(재참여 가능 여부 등)가 더는 맞지 않아 탈퇴를 보내지 않았다.
+ * `next`는 지금 상태에 맞는 안내. null이면 지금은 나갈 수 없다(시작됐는데 방장 · 멤버 2명+ 등)
+ */
+export class LeaveStatusChangedError extends Error {
+  readonly next: LeaveVariant | null
+
+  constructor(next: LeaveVariant | null) {
+    super('챌린지 상태가 바뀌었다')
+    this.next = next
+  }
+}
+
+/**
  * 탈퇴 — 성공하면 화면이 목록으로 떠난다.
- * 챌린지 쿼리는 다시 받지 않고 낡았다고만 표시한다(`refetchType: 'none'`): 지금 보는 상세를 다시 받으면
+ * 보내기 전에 상세를 다시 받아, 확인창의 안내가 지금 상태와 같을 때만 보낸다(PR ② 리뷰 1).
+ * 예: 시작 전 안내("다시 돌아올 수 있어요")를 연 채 자정에 챌린지가 시작되면, 그대로 보내면 재참여가 막힌다.
+ * 다시 받기와 탈퇴 사이의 아주 짧은 틈은 남는다 — 서버에 "기대 상태"를 함께 보내는 API가 없다.
+ * 성공 뒤 챌린지 쿼리는 다시 받지 않고 낡았다고만 표시한다(`refetchType: 'none'`): 지금 보는 상세를 다시 받으면
  * 이미 멤버가 아니라 403이 되어, 목록으로 떠나기 전에 "멤버만 볼 수 있어요"가 잠깐 보인다.
- * 목록은 화면에 다시 붙을 때 낡은 것을 보고 새로 받는다. 챌린지 루틴은 탈퇴 이벤트로 비활성화되므로 루틴 목록도 낡음 처리한다
+ * 챌린지 루틴은 탈퇴 이벤트로 비활성화되므로(BE #158) 루틴 목록도 낡음 처리한다
  */
 export function useLeaveChallenge(challengeId: number) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: () => leaveChallenge(challengeId),
+    mutationFn: async (shown: LeaveVariant) => {
+      const fresh = await queryClient.fetchQuery({
+        queryKey: detailKey(challengeId),
+        queryFn: () => getChallengeDetail(challengeId),
+        staleTime: 0,
+      })
+      const next = leaveVariant(fresh)
+      if (next !== shown) throw new LeaveStatusChangedError(next)
+      await leaveChallenge(challengeId)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY, refetchType: 'none' })
       void queryClient.invalidateQueries({ queryKey: MY_ROUTINES_QUERY_KEY, refetchType: 'none' })

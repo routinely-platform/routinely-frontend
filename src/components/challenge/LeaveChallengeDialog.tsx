@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import Dialog from '@/components/common/Dialog'
 import dialogStyles from '@/components/common/Dialog.module.css'
 import shared from '@/components/routine/routine.module.css'
-import { useLeaveChallenge, useMyChallengeRank } from '@/hooks/useChallenges'
+import {
+  LeaveStatusChangedError,
+  useLeaveChallenge,
+  useMyChallengeRank,
+} from '@/hooks/useChallenges'
 import type { ChallengeDetail } from '@/types/challenge'
 import type { LeaveVariant } from '@/utils/challenge'
 import { cn } from '@/utils/cn'
@@ -53,13 +58,35 @@ const ActiveMemberBody = ({ challenge }: { challenge: ChallengeDetail }) => {
 }
 
 /** 탈퇴 확인 — 문구는 상태 × 역할 × 남은 멤버 수로 갈린다(`leaveVariant`). 방장 · 멤버 2+의 승계 선택(③)은 PR ⑤ */
+/** 확인창을 연 뒤 상태가 바뀌었을 때 — 바뀐 안내를 읽고 다시 누르게 한다 */
+const CHANGED_NOTICE = '챌린지 상태가 바뀌었어요. 바뀐 안내를 확인하고 다시 눌러 주세요.'
+const CANNOT_LEAVE_NOTICE = '챌린지 상태가 바뀌어 지금은 나갈 수 없어요.'
+
 const LeaveChallengeDialog = ({
   challenge,
-  variant,
+  variant: openedVariant,
   onClose,
   onLeft,
 }: LeaveChallengeDialogProps) => {
-  const { mutate, isPending, error } = useLeaveChallenge(challenge.challengeId)
+  // 연 순간의 안내 — 상태가 바뀌면 여기서 바꾼다. 페이지의 상세가 다시 받아져도 이 창은 보여 준 안내를 기준으로 판정한다
+  const [variant, setVariant] = useState<LeaveVariant | null>(openedVariant)
+  const [notice, setNotice] = useState<string | null>(null)
+  const { mutate, isPending, error, reset } = useLeaveChallenge(challenge.challengeId)
+
+  const leave = () => {
+    if (!variant) return
+    setNotice(null)
+    mutate(variant, {
+      onSuccess: onLeft,
+      onError: (e) => {
+        if (!(e instanceof LeaveStatusChangedError)) return
+        // 상태 변경은 오류가 아니라 새 안내다 — 오류 줄 대신 안내를 바꾸고 다시 누르게 한다
+        reset()
+        setVariant(e.next)
+        setNotice(e.next ? CHANGED_NOTICE : CANNOT_LEAVE_NOTICE)
+      },
+    })
+  }
 
   return (
     <Dialog
@@ -67,7 +94,7 @@ const LeaveChallengeDialog = ({
       onClose={onClose}
       isPending={isPending}
       closeOnBackdrop
-      error={error && leaveErrorMessage(error)}
+      error={error && !(error instanceof LeaveStatusChangedError) && leaveErrorMessage(error)}
       actions={
         <>
           <button
@@ -78,24 +105,32 @@ const LeaveChallengeDialog = ({
             // 되돌릴 수 없는 행동이다 — Enter 한 번에 나가지 않게 [취소]에 포커스
             autoFocus
           >
-            취소
+            {variant ? '취소' : '닫기'}
           </button>
-          <button
-            type="button"
-            className={cn(shared.btn, shared.btnDanger, shared.btnSm)}
-            onClick={() => mutate(undefined, { onSuccess: onLeft })}
-            disabled={isPending}
-          >
-            {isPending ? '나가는 중...' : '나가기'}
-          </button>
+          {variant && (
+            <button
+              type="button"
+              className={cn(shared.btn, shared.btnDanger, shared.btnSm)}
+              onClick={leave}
+              disabled={isPending}
+            >
+              {isPending ? '나가는 중...' : '나가기'}
+            </button>
+          )}
         </>
       }
     >
+      {notice && (
+        <p className={cn(styles.joinNote, styles.joinWarn)} role="status">
+          <span aria-hidden="true">⚠️</span>
+          <span>{notice}</span>
+        </p>
+      )}
       {variant === 'activeMember' ? (
         <ActiveMemberBody challenge={challenge} />
-      ) : (
+      ) : variant ? (
         <p className={dialogStyles.description}>{ONE_LINE[variant]}</p>
-      )}
+      ) : null}
     </Dialog>
   )
 }

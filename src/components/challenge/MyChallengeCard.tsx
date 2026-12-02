@@ -18,9 +18,8 @@ interface MyChallengeCardProps {
   today: string
   /** 이 챌린지의 내 루틴 — 시작 이벤트가 처리되기 전(시작 전 · 시작 직후)에는 없다 */
   routine: Routine | undefined
-  /** 이 루틴을 방금 인증한 시각 — 다시 받기 전이면 버튼을 감춘다 */
-  savedAt: number | undefined
-  onVerify: (routine: Routine, challengeId: number) => void
+  /** `date`는 버튼이 가리키는 날짜 — 클릭 시각이 아니다 */
+  onVerify: (routine: Routine, challengeId: number, date: string) => void
 }
 
 const detailPath = (challengeId: number) => `/challenges/${challengeId}`
@@ -39,17 +38,19 @@ interface TodayActionsProps {
   challenge: ChallengeSummary
   routine: Routine
   today: string
-  savedAt: number | undefined
   onVerify: MyChallengeCardProps['onVerify']
 }
 
 /** 오늘 인증 자리 — 진행 중이고 내 루틴이 있을 때만 그린다(훅을 조건부로 부르지 않으려고 따로 뺐다) */
-const TodayActions = ({ challenge, routine, today, savedAt, onVerify }: TodayActionsProps) => {
-  const action = useTodayVerification(challenge, routine, today, savedAt)
+const TodayActions = ({ challenge, routine, today, onVerify }: TodayActionsProps) => {
+  const { action, date } = useTodayVerification(challenge, routine, today)
 
   return (
     <div className={styles.actions}>
-      <TodayVerify action={action} onVerify={() => onVerify(routine, challenge.challengeId)} />
+      <TodayVerify
+        action={action}
+        onVerify={() => onVerify(routine, challenge.challengeId, date)}
+      />
       <DetailLink challengeId={challenge.challengeId} short={action !== 'none'} />
     </div>
   )
@@ -85,7 +86,6 @@ const MyChallengeCard = ({
   category,
   today,
   routine,
-  savedAt,
   onVerify,
 }: MyChallengeCardProps) => {
   const active = challenge.status === 'ACTIVE'
@@ -149,13 +149,7 @@ const MyChallengeCard = ({
 
         <span className={styles.grow} />
         {active && routine ? (
-          <TodayActions
-            challenge={challenge}
-            routine={routine}
-            today={today}
-            savedAt={savedAt}
-            onVerify={onVerify}
-          />
+          <TodayActions challenge={challenge} routine={routine} today={today} onVerify={onVerify} />
         ) : (
           <div className={styles.actions}>
             <DetailLink challengeId={challenge.challengeId} short={false} />
