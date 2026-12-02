@@ -8,6 +8,8 @@ import {
   challengeProgress,
   challengeTotalDays,
   daysUntilStart,
+  detailAction,
+  leaveVariant,
   routinesByChallenge,
   seatsLeft,
   todayAction,
@@ -160,5 +162,43 @@ describe('flattenChallengePages', () => {
 
   it('아직 없으면 빈 배열', () => {
     expect(flattenChallengePages(undefined)).toEqual([])
+  })
+})
+
+describe('상세 액션 슬롯 — detailAction', () => {
+  it('비멤버 · 시작 전이면 참여, 정원이 차면 full', () => {
+    expect(detailAction(challenge({ myRole: null, status: 'WAITING' }))).toBe('join')
+    expect(detailAction(challenge({ myRole: null, status: 'WAITING', currentMembers: 10 }))).toBe(
+      'full'
+    )
+  })
+
+  it('멤버이거나 시작 뒤면 없다 — 채팅은 v2', () => {
+    expect(detailAction(challenge({ myRole: 'MEMBER', status: 'WAITING' }))).toBe('none')
+    expect(detailAction(challenge({ myRole: null, status: 'ACTIVE' }))).toBe('none')
+  })
+})
+
+describe('탈퇴 문구 — leaveVariant (이슈 ①②④)', () => {
+  it('일반 멤버 — 진행 중 ①, 시작 전 ②', () => {
+    expect(leaveVariant(challenge({ myRole: 'MEMBER', status: 'ACTIVE' }))).toBe('activeMember')
+    expect(leaveVariant(challenge({ myRole: 'MEMBER', status: 'WAITING' }))).toBe('waitingMember')
+  })
+
+  it('방장 혼자 — 시작 전 삭제 · 진행 중 종료 ④', () => {
+    expect(
+      leaveVariant(challenge({ myRole: 'LEADER', status: 'WAITING', currentMembers: 1 }))
+    ).toBe('soloLeaderWaiting')
+    expect(leaveVariant(challenge({ myRole: 'LEADER', status: 'ACTIVE', currentMembers: 1 }))).toBe(
+      'soloLeaderActive'
+    )
+  })
+
+  it('나가기를 두지 않는다 — 방장 · 멤버 2+(③은 PR ⑤) · 종료됨 · 비멤버', () => {
+    expect(
+      leaveVariant(challenge({ myRole: 'LEADER', status: 'ACTIVE', currentMembers: 2 }))
+    ).toBeNull()
+    expect(leaveVariant(challenge({ myRole: 'MEMBER', status: 'ENDED' }))).toBeNull()
+    expect(leaveVariant(challenge({ myRole: null, status: 'WAITING' }))).toBeNull()
   })
 })

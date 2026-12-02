@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from './client'
 import {
+  getChallengeDetail,
   getChallengeRanking,
   getMyChallenges,
   getPublicChallenges,
+  leaveChallenge,
   myChallengeQuery,
   normalizeChallengePage,
   normalizeChallengeRanking,
@@ -131,5 +133,36 @@ describe('요청', () => {
     await getChallengeRanking(5, 1)
 
     expect(mockedGet).toHaveBeenCalledWith('/challenges/5/ranking', { params: { limit: 1 } })
+  })
+})
+
+describe('상세 · 탈퇴', () => {
+  const mockedPost = vi.mocked(apiClient.post)
+  beforeEach(() => {
+    mockedGet.mockReset()
+    mockedPost.mockReset()
+  })
+
+  it('상세 — 방장 id를 더하고 나머지는 목록 정규화와 같다', async () => {
+    mockedGet.mockResolvedValue({
+      data: { success: true, message: '', data: { ...RAW, creatorUserId: 7, isPublic: true } },
+    })
+    const detail = await getChallengeDetail(1)
+
+    expect(mockedGet).toHaveBeenCalledWith('/challenges/1')
+    expect(detail.creatorUserId).toBe(7)
+    expect(detail.description).toBe('')
+    expect(detail).not.toHaveProperty('isPublic')
+  })
+
+  it('탈퇴 — 본문 없이 보내고, 성공 응답의 data가 null이어도 성공이다', async () => {
+    mockedPost.mockResolvedValue({ data: { success: true, message: 'ok', data: null } })
+    await expect(leaveChallenge(3)).resolves.toBeUndefined()
+    expect(mockedPost).toHaveBeenCalledWith('/challenges/3/members/me/leave')
+  })
+
+  it('탈퇴 — success가 false면 실패', async () => {
+    mockedPost.mockResolvedValue({ data: { success: false, message: '안 돼요' } })
+    await expect(leaveChallenge(3)).rejects.toThrow('안 돼요')
   })
 })

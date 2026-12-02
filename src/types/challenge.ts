@@ -25,6 +25,14 @@ export interface ChallengeSummary extends ScheduleDefinition {
   myRole: ChallengeRole | null
 }
 
+/**
+ * GET /api/v1/challenges/{id} (`ChallengeDetailResponse`) — 목록 항목에 방장 id가 더해진다.
+ * 지금은 활성 멤버만 받을 수 있다(아니면 403). 비멤버에게 열리면 `myRole`이 null로 온다 (WORKPLAN P2-2)
+ */
+export interface ChallengeDetail extends ChallengeSummary {
+  creatorUserId: number | null
+}
+
 /** 페이지 응답 — `page`는 0부터 */
 export interface ChallengePage {
   content: ChallengeSummary[]

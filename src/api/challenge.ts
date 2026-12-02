@@ -2,6 +2,7 @@ import { apiClient } from './client'
 import { unwrapApiResponse } from './response'
 import type { ApiResponse } from '@/types/api'
 import type {
+  ChallengeDetail,
   ChallengePage,
   ChallengeRanking,
   ChallengeRole,
@@ -31,6 +32,11 @@ interface RawChallengeSummary {
   daysOfWeek?: Weekday[] | null
   targetCount?: number | null
   myRole?: ChallengeRole | null
+}
+
+interface RawChallengeDetail extends RawChallengeSummary {
+  creatorUserId?: number | null
+  // isPublic · inviteCode도 오지만 MVP는 공개만 있고 초대가 v2라 화면에서 쓰지 않는다
 }
 
 interface RawChallengePage {
@@ -75,6 +81,10 @@ export function normalizeChallengeSummary(raw: RawChallengeSummary): ChallengeSu
     targetCount: raw.targetCount ?? null,
     myRole: raw.myRole ?? null,
   }
+}
+
+export function normalizeChallengeDetail(raw: RawChallengeDetail): ChallengeDetail {
+  return { ...normalizeChallengeSummary(raw), creatorUserId: raw.creatorUserId ?? null }
 }
 
 export function normalizeChallengePage(raw: RawChallengePage): ChallengePage {
@@ -142,6 +152,14 @@ export async function getMyChallenges(
   )
 }
 
+// ─── 상세 ──────────────────────────────────────────────────────────────
+
+/** 활성 멤버만 — 아니면 403 `NOT_CHALLENGE_MEMBER`, 없으면 404 `CHALLENGE_NOT_FOUND` */
+export async function getChallengeDetail(challengeId: number): Promise<ChallengeDetail> {
+  const res = await apiClient.get<ApiResponse<RawChallengeDetail>>(`/challenges/${challengeId}`)
+  return normalizeChallengeDetail(unwrapApiResponse(res.data, '챌린지를 불러오지 못했습니다.'))
+}
+
 // ─── 랭킹 · 참여 ────────────────────────────────────────────────────────
 
 /** `limit`은 1~200(0은 400). `myRanking`은 limit과 무관하게 온다 */
@@ -160,4 +178,16 @@ export async function getChallengeRanking(
 export async function joinChallenge(challengeId: number): Promise<void> {
   const res = await apiClient.post<ApiResponse<unknown>>(`/challenges/${challengeId}/members`)
   unwrapApiResponse(res.data, '챌린지에 참여하지 못했습니다.')
+}
+
+/**
+ * 탈퇴 — 본문 없음(승계 지목 `newLeaderUserId`는 BE #159 뒤 PR ⑤).
+ * 방장이면 서버가 가장 먼저 참여한 멤버에게 넘기고, 혼자면 챌린지를 끝낸다
+ */
+export async function leaveChallenge(challengeId: number): Promise<void> {
+  const res = await apiClient.post<ApiResponse<unknown>>(
+    `/challenges/${challengeId}/members/me/leave`
+  )
+  // 성공 응답의 data가 null이다 — unwrapApiResponse는 data가 없으면 실패로 보므로 success만 본다
+  if (!res.data.success) throw new Error(res.data.message || '챌린지에서 나가지 못했습니다.')
 }

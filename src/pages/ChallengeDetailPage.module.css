@@ -1,0 +1,206 @@
+.page {
+  padding: 28px 0 64px;
+  /* 한글이 단어 중간에서 줄바꿈되지 않게 한다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 22px;
+}
+
+.crumb {
+  display: inline-block;
+  margin-bottom: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.crumb:hover {
+  color: var(--text);
+}
+
+/*
+ * 본문 + 사이드(액션 · 부가정보) — 사이드를 두 칸으로 나눈다 (screens.md §10-1).
+ * 넓은 화면: 본문이 두 행을 차지하고, 오른쪽에 액션(sticky) → 부가정보.
+ * 좁은 화면: 한 줄로 쌓이며 액션만 order:-1로 본문 위에 올라간다. 부가정보(나가기)는 맨 아래에 남는다 —
+ * 되돌릴 수 없는 행동을 첫 화면에 두지 않는다
+ */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto 1fr;
+  gap: 20px 28px;
+  align-items: start;
+}
+
+.main {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  min-width: 0;
+}
+
+.actions {
+  position: sticky;
+  /* 상단 헤더(64px) 아래 */
+  top: 88px;
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+.extras {
+  grid-column: 2;
+  grid-row: 2;
+  padding: 18px;
+}
+
+/* 액션이 없으면 부가정보가 첫 행으로 올라온다 — 빈 행만큼 내려가지 않게 */
+.extrasOnly {
+  grid-row: 1;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .main,
+  .actions,
+  .extras {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .actions {
+    position: static;
+    order: -1;
+  }
+}
+
+/* ─── 머리 ─────────────────────────────────────────────────────────── */
+
+.hero {
+  height: 200px;
+  border-radius: 18px;
+}
+
+.title {
+  margin: 20px 0 0;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.description {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  white-space: pre-line;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+/* ─── 섹션 ─────────────────────────────────────────────────────────── */
+
+.section {
+  margin-top: 32px;
+}
+
+.sectionTitle {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* 루틴 블록 — 무엇을 인증하는지 바로 옆에 버튼이 온다(§10-2 ①) */
+.routine {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+}
+
+.routineIcon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--coral-100);
+  font-size: 26px;
+}
+
+.routineText {
+  flex: 1;
+  min-width: 0;
+}
+
+.routineTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.routineSchedule {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+/* ─── 사이드 ───────────────────────────────────────────────────────── */
+
+.seats {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.wide {
+  width: 100%;
+}
+
+.leaveButton {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.leaveButton:hover {
+  text-decoration: underline;
+}
