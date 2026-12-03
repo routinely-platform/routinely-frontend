@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -172,5 +172,52 @@ describe('챌린지 만들기', () => {
     )
     expect(screen.getByLabelText('챌린지 이름')).toHaveValue('아침 러닝 21일')
     await waitFor(() => expect(screen.getByRole('button', { name: '챌린지 만들기' })).toBeEnabled())
+  })
+})
+
+describe('리뷰 반영 (Codex PR ③ 리뷰)', () => {
+  it('1 · 응답을 기다리는 사이 목록으로 떠났으면 만든 뒤 상세로 끌고 가지 않는다', async () => {
+    const u = user()
+    let resolveCreate: (value: ChallengeDetail) => void = () => {}
+    mockedCreate.mockImplementation(() => new Promise((resolve) => (resolveCreate = resolve)))
+    renderPage()
+    await fillRequired(u)
+
+    await u.click(screen.getByRole('button', { name: '챌린지 만들기' }))
+    await u.click(screen.getByRole('link', { name: '‹ 챌린지' }))
+    expect(await screen.findByText('목록 화면')).toBeInTheDocument()
+
+    await act(async () => resolveCreate(CREATED))
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/challenges')
+    expect(screen.getByTestId('location')).not.toHaveTextContent('/challenges/42')
+  })
+
+  it('2 · 서버 검증 실패는 사유를 칸에 붙이고, 칸이 없는 사유만 버튼 위에 보인다', async () => {
+    const u = user()
+    mockedCreate.mockRejectedValue(
+      apiError(400, {
+        success: false,
+        message: '유효성 검사에 실패했습니다.',
+        errorCode: 'VALIDATION_FAILED',
+        data: {
+          periodWithinLimit: '챌린지 기간은 100일 이하여야 합니다.',
+          title: '챌린지 이름은 100자 이하여야 합니다.',
+          publicChallenge: 'MVP에서는 공개 챌린지만 만들 수 있습니다.',
+        },
+      })
+    )
+    renderPage()
+    await fillRequired(u)
+
+    await u.click(screen.getByRole('button', { name: '챌린지 만들기' }))
+
+    expect(await screen.findByText('챌린지 기간은 100일 이하여야 합니다.')).toBeInTheDocument()
+    expect(screen.getByText('챌린지 이름은 100자 이하여야 합니다.')).toBeInTheDocument()
+    // 칸이 없는 사유는 버튼 위에 — 공통 문구("유효성 검사에 실패했습니다.")만 보이지 않는다
+    expect(screen.getByText('MVP에서는 공개 챌린지만 만들 수 있습니다.')).toBeInTheDocument()
+    expect(screen.queryByText('유효성 검사에 실패했습니다.')).not.toBeInTheDocument()
+    // 첫 칸으로 포커스
+    expect(screen.getByLabelText('종료일')).toHaveFocus()
   })
 })

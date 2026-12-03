@@ -50,6 +50,13 @@ describe('challengeFormSchema', () => {
     })
   })
 
+  it('두 날짜가 다 비었으면 첫 제출에서 둘 다 알린다 — PR ③ 리뷰 4', () => {
+    expect(errorsOf(values({ startedAt: '', endedAt: '' }))).toEqual({
+      startedAt: '시작일을 선택해 주세요.',
+      endedAt: '종료일을 선택해 주세요.',
+    })
+  })
+
   it('종료일은 시작일과 같거나 뒤 · 필수', () => {
     expect(errorsOf(values({ endedAt: '2026-12-01' }))).toEqual({})
     expect(errorsOf(values({ endedAt: '2026-11-30' })).endedAt).toBe(

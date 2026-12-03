@@ -1,5 +1,12 @@
-import { useId, useState } from 'react'
-import { Controller, FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form'
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  Controller,
+  FormProvider,
+  useForm,
+  useFormContext,
+  useWatch,
+  type Path,
+} from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
 import { getApiErrorPayload } from '@/components/auth/authFormErrors'
@@ -10,9 +17,10 @@ import { FieldError, ScheduleFields } from '@/components/routine/DefinitionField
 import formStyles from '@/components/routine/RoutineForm.module.css'
 import shared from '@/components/routine/routine.module.css'
 import { useCreateChallenge } from '@/hooks/useChallenges'
+import { useServerToday } from '@/hooks/useServerToday'
 import { cn } from '@/utils/cn'
 import { preventComposingSubmit } from '@/utils/ime'
-import { addDays, isCompleteDate, serverToday } from '@/utils/routine'
+import { addDays, isCompleteDate } from '@/utils/routine'
 import {
   DESCRIPTION_MAX,
   MEMBERS_MAX,
@@ -25,6 +33,7 @@ import {
   toCreateChallengeRequest,
   type ChallengeFormValues,
 } from './challengeFormSchema'
+import { serverValidationErrors } from './challengeErrors'
 import styles from './challenge.module.css'
 
 const MEMBERS_TOOLTIP =
@@ -47,6 +56,25 @@ const FixedDaysWarning = () => {
   )
 }
 
+/**
+ * 시작일 — 하한(내일)을 서울 자정마다 다시 그린다(PR ③ 리뷰 3). 폼 본체가 아니라 이 조각만 다시 그린다.
+ * 값은 덮지 않는다(비제어, AGENTS §6-1)
+ */
+const StartDateInput = ({ id }: { id: string }) => {
+  const { register } = useFormContext<ChallengeFormValues>()
+  const today = useServerToday()
+
+  return (
+    <input
+      id={id}
+      type="date"
+      className={formStyles.input}
+      min={earliestStart(today)}
+      {...register('startedAt')}
+    />
+  )
+}
+
 /** 종료일 — 시작일을 구독해 min · max만 바꾼다. 값은 덮지 않는다(비제어, AGENTS §6-1) */
 const EndDateInput = ({ id }: { id: string }) => {
   const { control, register } = useFormContext<ChallengeFormValues>()
@@ -66,6 +94,36 @@ const EndDateInput = ({ id }: { id: string }) => {
 }
 
 const DEFAULT_ERROR = '챌린지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'
+
+/** 서버 `CreateChallengeRequest`의 필드 → 이 폼의 칸. 칸이 없으면 null(버튼 위에 문구로) */
+const formFieldOf =
+  (scheduleType: ChallengeFormValues['scheduleType']) =>
+  (serverField: string): Path<ChallengeFormValues> | null => {
+    switch (serverField) {
+      case 'title':
+      case 'description':
+      case 'categoryCode':
+      case 'routineTitle':
+      case 'maxMembers':
+      case 'startedAt':
+      case 'endedAt':
+        return serverField
+      // 기간 교차 검증(@AssertTrue)은 종료일 칸에
+      case 'dateRangeValid':
+      case 'periodWithinLimit':
+        return 'endedAt'
+      case 'daysOfWeek':
+      case 'daysOfWeekValid':
+        return 'daysOfWeek'
+      // 주 N회는 칩이라 오류 칸이 없다 — 월 N회만 칸에 붙인다
+      case 'targetCount':
+      case 'targetCountValid':
+      case 'targetCountWithinLimit':
+        return scheduleType === 'MONTHLY_COUNT' ? 'monthlyCount' : null
+      default:
+        return null
+    }
+  }
 
 /**
  * 챌린지 만들기 폼 (screens.md §9).
@@ -92,17 +150,39 @@ const ChallengeForm = () => {
     control,
     register,
     handleSubmit,
+    setError,
     formState: { isSubmitting },
   } = methods
+
+  // 응답을 기다리는 사이 화면을 떠났나 — 떠났으면 만든 뒤 상세로 끌고 가지 않는다(PR ③ 리뷰 1)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const onSubmit = async (values: ChallengeFormValues) => {
     setSubmitError(null)
     try {
       const created = await create(toCreateChallengeRequest(values))
+      // 만든 챌린지는 목록에 낡음 표시가 되어 있어 돌아가면 보인다
+      if (!mounted.current) return
       // 만든 챌린지의 상세로 — 뒤로가기로 다 쓴 폼에 돌아오지 않게 기록을 바꾼다 (P3-3)
       navigate(`/challenges/${created.challengeId}`, { replace: true })
     } catch (error) {
-      // 서버 검증 문구는 한국어로 온다 — 화면 검증과 어긋난 경우에도 이유가 보인다
+      if (!mounted.current) return
+      // 서버 검증 실패는 사유가 칸마다 온다 — 칸에 붙이고 첫 칸으로 포커스, 붙일 수 없는 것만 버튼 위에
+      const validation = serverValidationErrors(error, formFieldOf(values.scheduleType))
+      if (validation) {
+        validation.fields.forEach(([field, message], i) =>
+          setError(field as Path<ChallengeFormValues>, { message }, { shouldFocus: i === 0 })
+        )
+        setSubmitError(validation.others.length > 0 ? validation.others.join(' ') : null)
+        return
+      }
+      // 업무 검증 문구는 한국어로 온다 — 화면 검증과 어긋난 경우에도 이유가 보인다
       setSubmitError(getApiErrorPayload(error)?.message || DEFAULT_ERROR)
     }
   }
@@ -111,7 +191,8 @@ const ChallengeForm = () => {
     <FormProvider {...methods}>
       <form
         className={formStyles.fields}
-        onSubmit={handleSubmit(onSubmit)}
+        // 제출 처리기를 렌더 중이 아니라 이벤트 때 만든다 — onSubmit이 언마운트 여부(ref)를 읽는다
+        onSubmit={(e) => void handleSubmit(onSubmit)(e)}
         onKeyDown={preventComposingSubmit}
         noValidate
       >
@@ -247,13 +328,7 @@ const ChallengeForm = () => {
                 시작일
               </label>
               {/* 날짜 입력은 비제어로 둔다 — 직접 타이핑하는 값을 매 키 덮으면 글자마다 리셋된다 (§6-1) */}
-              <input
-                id={startedAtId}
-                type="date"
-                className={formStyles.input}
-                min={earliestStart(serverToday())}
-                {...register('startedAt')}
-              />
+              <StartDateInput id={startedAtId} />
               <FieldError name="startedAt" />
             </div>
             <div className={formStyles.field}>
