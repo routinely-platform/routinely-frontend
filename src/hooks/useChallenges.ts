@@ -1,16 +1,23 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
+  createChallenge,
   getChallengeDetail,
   getChallengeRanking,
   getMyChallenges,
   getPublicChallenges,
   joinChallenge,
   leaveChallenge,
+  type CreateChallengeRequest,
 } from '@/api/challenge'
 import axios from 'axios'
 import { getApiErrorPayload } from '@/components/auth/authFormErrors'
-import type { ChallengePage, ChallengeSummary, MyChallengeFilter } from '@/types/challenge'
+import type {
+  ChallengeDetail,
+  ChallengePage,
+  ChallengeSummary,
+  MyChallengeFilter,
+} from '@/types/challenge'
 import { leaveVariant, type LeaveVariant } from '@/utils/challenge'
 import { MY_ROUTINES_QUERY_KEY } from './useRoutines'
 
@@ -157,6 +164,22 @@ export function useLeaveChallenge(challengeId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY, refetchType: 'none' })
       void queryClient.invalidateQueries({ queryKey: MY_ROUTINES_QUERY_KEY, refetchType: 'none' })
+    },
+  })
+}
+
+/**
+ * 만들기 — 만들면 그 상세로 간다(#15 P3-3). 응답이 상세와 같은 모양이라 상세 캐시에 먼저 넣어 로딩 없이 열린다.
+ * 목록은 낡았다고만 표시한다 — 지금 화면에 없고, 돌아가면 새로 받는다
+ */
+export function useCreateChallenge() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (body: CreateChallengeRequest) => createChallenge(body),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: CHALLENGES_QUERY_KEY, refetchType: 'none' })
+      queryClient.setQueryData<ChallengeDetail>(detailKey(created.challengeId), created)
     },
   })
 }

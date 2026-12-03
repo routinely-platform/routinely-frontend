@@ -152,6 +152,31 @@ export async function getMyChallenges(
   )
 }
 
+// ─── 만들기 ────────────────────────────────────────────────────────────
+
+/** POST /challenges — 서버 `CreateChallengeRequest`. 선호 시각은 받지 않는다(알림 시각은 멤버 각자) */
+export interface CreateChallengeRequest {
+  title: string
+  description: string | null
+  /** MVP는 공개만 — false면 400 */
+  isPublic: true
+  maxMembers: number
+  categoryCode: string
+  /** YYYY-MM-DD */
+  startedAt: string
+  endedAt: string
+  routineTitle: string
+  scheduleType: ScheduleType
+  daysOfWeek: Weekday[] | null
+  targetCount: number | null
+}
+
+/** 응답(`ChallengeResponse`)은 상세와 같은 모양이다 — 만든 사람이 방장이라 `myRole: LEADER` */
+export async function createChallenge(body: CreateChallengeRequest): Promise<ChallengeDetail> {
+  const res = await apiClient.post<ApiResponse<RawChallengeDetail>>('/challenges', body)
+  return normalizeChallengeDetail(unwrapApiResponse(res.data, '챌린지를 만들지 못했습니다.'))
+}
+
 // ─── 상세 ──────────────────────────────────────────────────────────────
 
 /** 활성 멤버만 — 아니면 403 `NOT_CHALLENGE_MEMBER`, 없으면 404 `CHALLENGE_NOT_FOUND` */

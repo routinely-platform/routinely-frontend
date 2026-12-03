@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from './client'
 import {
+  createChallenge,
   getChallengeDetail,
   getChallengeRanking,
   getMyChallenges,
@@ -164,5 +165,37 @@ describe('상세 · 탈퇴', () => {
   it('탈퇴 — success가 false면 실패', async () => {
     mockedPost.mockResolvedValue({ data: { success: false, message: '안 돼요' } })
     await expect(leaveChallenge(3)).rejects.toThrow('안 돼요')
+  })
+})
+
+describe('만들기', () => {
+  const mockedPost = vi.mocked(apiClient.post)
+  beforeEach(() => mockedPost.mockReset())
+
+  it('본문을 그대로 보내고 응답을 상세 모양으로 정규화한다', async () => {
+    mockedPost.mockResolvedValue({
+      data: {
+        success: true,
+        message: '',
+        data: { ...RAW, challengeId: 9, myRole: 'LEADER', currentMembers: 1, creatorUserId: 3 },
+      },
+    })
+    const body = {
+      title: '아침 러닝 21일',
+      description: null,
+      isPublic: true as const,
+      maxMembers: 10,
+      categoryCode: 'EXERCISE',
+      startedAt: '2026-12-01',
+      endedAt: '2026-12-21',
+      routineTitle: '러닝 30분',
+      scheduleType: 'DAILY' as const,
+      daysOfWeek: null,
+      targetCount: null,
+    }
+    const created = await createChallenge(body)
+
+    expect(mockedPost).toHaveBeenCalledWith('/challenges', body)
+    expect(created).toMatchObject({ challengeId: 9, myRole: 'LEADER', creatorUserId: 3 })
   })
 })

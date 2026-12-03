@@ -305,3 +305,35 @@
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
   color: var(--text);
 }
+
+/* ─── 만들기 폼 ────────────────────────────────────────────────────── */
+
+.textarea {
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+/* 루틴 묶음 — 챌린지 필드와 섞이지 않게 한 덩어리로 보인다 */
+.formSection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.formSectionTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.inlineHint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

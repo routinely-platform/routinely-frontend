@@ -31,7 +31,10 @@ export const definitionShape = {
 type DefinitionShapeValues = z.infer<z.ZodObject<typeof definitionShape>>
 
 /** 주기 유형에 딸린 값 — 고른 유형의 값만 본다. 다른 유형의 값은 남아 있어도 보내지 않는다 */
-export const checkSchedule = (values: DefinitionShapeValues, ctx: z.RefinementCtx) => {
+export const checkSchedule = (
+  values: Pick<DefinitionShapeValues, 'scheduleType' | 'daysOfWeek' | 'monthlyCount'>,
+  ctx: z.RefinementCtx
+) => {
   if (values.scheduleType === 'SPECIFIC_DAYS' && values.daysOfWeek.length === 0) {
     ctx.addIssue({
       code: 'custom',

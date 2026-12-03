@@ -11,6 +11,7 @@ import RoutineNewPage from '@/pages/RoutineNewPage'
 import RoutineDetailPage from '@/pages/RoutineDetailPage'
 import ChallengesPage from '@/pages/ChallengesPage'
 import ChallengeDetailPage from '@/pages/ChallengeDetailPage'
+import ChallengeNewPage from '@/pages/ChallengeNewPage'
 import FeedPage from '@/pages/FeedPage'
 import StatisticsPage from '@/pages/StatisticsPage'
 import ProfilePage from '@/pages/ProfilePage'
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/routines/new" element={<RoutineNewPage />} />
           <Route path="/routines/:id" element={<RoutineDetailPage />} />
           <Route path="/challenges" element={<ChallengesPage />} />
+          <Route path="/challenges/new" element={<ChallengeNewPage />} />
           <Route path="/challenges/:id" element={<ChallengeDetailPage />} />
           <Route path="/feed" element={<FeedPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
