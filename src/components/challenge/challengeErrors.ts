@@ -43,3 +43,35 @@ export function detailErrorKind(error: unknown): 'notMember' | 'notFound' | 'oth
   if (code === 'CHALLENGE_NOT_FOUND') return 'notFound'
   return 'other'
 }
+
+/** 서버 검증 실패를 화면 칸으로 — `fields`는 [폼 필드, 문구], `others`는 칸에 붙일 수 없는 문구 */
+export interface ServerValidationErrors {
+  fields: [string, string][]
+  others: string[]
+}
+
+/**
+ * DTO 검증 실패(`VALIDATION_FAILED` + `data`에 필드별 사유)를 폼 칸에 나눈다(PR ③ 리뷰 2).
+ * 서버 필드 이름이 폼과 다를 수 있다 — `@AssertTrue` 메서드는 `dateRangeValid` 같은 이름으로 오고,
+ * `targetCount`는 폼에서 주 · 월 칸으로 나뉜다. 그래서 부르는 쪽이 서버 필드 → 폼 필드를 정한다(모르면 null).
+ * 사유가 없으면(업무 검증 등 `data` 없음) null — 서버 문구를 그대로 쓰면 된다
+ */
+export function serverValidationErrors(
+  error: unknown,
+  formFieldOf: (serverField: string) => string | null
+): ServerValidationErrors | null {
+  const payload = getApiErrorPayload<Record<string, unknown>>(error)
+  if (payload?.errorCode !== 'VALIDATION_FAILED' || !payload.data) return null
+  const entries = Object.entries(payload.data).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string'
+  )
+  if (entries.length === 0) return null
+
+  const result: ServerValidationErrors = { fields: [], others: [] }
+  for (const [serverField, message] of entries) {
+    const field = formFieldOf(serverField)
+    if (field) result.fields.push([field, message])
+    else result.others.push(message)
+  }
+  return result
+}

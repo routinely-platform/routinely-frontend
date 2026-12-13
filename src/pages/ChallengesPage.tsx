@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import BrowseChallengeCard from '@/components/challenge/BrowseChallengeCard'
 import JoinChallengeDialog from '@/components/challenge/JoinChallengeDialog'
 import MyChallengeCard from '@/components/challenge/MyChallengeCard'
@@ -338,7 +338,9 @@ export default function ChallengesPage() {
       <div className={pageStyles.inner}>
         <div className={pageStyles.heading}>
           <h1 className={pageStyles.title}>챌린지</h1>
-          {/* "챌린지 만들기"는 만들기 화면(/challenges/new)과 함께 붙인다 — WORKPLAN PR ③ */}
+          <Link to="/challenges/new" className={cn(shared.btn, shared.btnPrimary)}>
+            + 챌린지 만들기
+          </Link>
         </div>
 
         <div className={pageStyles.tabs} role="tablist" aria-label="챌린지">
