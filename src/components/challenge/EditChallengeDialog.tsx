@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form'
+import { FormProvider, useForm, useFormContext, useWatch, type Path } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { getApiErrorPayload } from '@/components/auth/authFormErrors'
 import CharCounter from '@/components/common/CharCounter'
@@ -10,6 +10,7 @@ import formStyles from '@/components/routine/RoutineForm.module.css'
 import shared from '@/components/routine/routine.module.css'
 import { useCategoryLookup } from '@/hooks/useCategories'
 import { useUpdateChallenge } from '@/hooks/useChallenges'
+import { useServerToday } from '@/hooks/useServerToday'
 import type { ChallengeDetail } from '@/types/challenge'
 import { formatShortDate } from '@/utils/calendar'
 import { cn } from '@/utils/cn'
@@ -30,6 +31,7 @@ import {
   TITLE_MAX,
   earliestStart,
 } from './challengeFormSchema'
+import { serverValidationErrors } from './challengeErrors'
 import styles from './challenge.module.css'
 
 interface EditChallengeDialogProps {
@@ -60,6 +62,25 @@ const LockedField = ({
   </div>
 )
 
+/**
+ * 시작일 — 하한(내일)을 서울 자정마다 다시 그린다(만들기 폼과 같다 · PR ③ 리뷰 3). 이 조각만 다시 그린다.
+ * 값은 덮지 않는다(비제어, AGENTS §6-1)
+ */
+const StartDateInput = ({ id }: { id: string }) => {
+  const { register } = useFormContext<ChallengeEditFormValues>()
+  const today = useServerToday()
+
+  return (
+    <input
+      id={id}
+      type="date"
+      className={formStyles.input}
+      min={earliestStart(today)}
+      {...register('startedAt')}
+    />
+  )
+}
+
 /** 종료일 — 시작일을 구독해 min · max만 바꾼다. 값은 덮지 않는다(비제어, AGENTS §6-1) */
 const EndDateInput = ({ id }: { id: string }) => {
   const { control, register } = useFormContext<ChallengeEditFormValues>()
@@ -79,6 +100,32 @@ const EndDateInput = ({ id }: { id: string }) => {
 }
 
 const DEFAULT_ERROR = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+
+/**
+ * 서버 `UpdateChallengeRequest`의 필드 → 이 대화상자의 칸. **지금 열려 있는 칸에만** 붙인다 —
+ * 잠긴 칸(멤버 2명+의 이름 · 기간 · 루틴 이름, 이미 20명인 정원)에는 입력이 없어 붙여도 보이지 않는다(그러면 버튼 위에)
+ */
+const formFieldOf =
+  (full: boolean, membersEditable: boolean) =>
+  (serverField: string): Path<ChallengeEditFormValues> | null => {
+    switch (serverField) {
+      case 'description':
+        return 'description'
+      case 'maxMembers':
+        return membersEditable ? 'maxMembers' : null
+      case 'title':
+      case 'routineTitle':
+      case 'startedAt':
+      case 'endedAt':
+        return full ? serverField : null
+      // 기간 교차 검증(@AssertTrue)은 종료일 칸에
+      case 'dateRangeValid':
+      case 'periodWithinLimit':
+        return full ? 'endedAt' : null
+      default:
+        return null
+    }
+  }
 
 /**
  * 방장 수정 — 시작 전에만 연다. 방장 혼자면(`full`) 이름 · 설명 · 정원 · 기간 · 루틴 이름,
@@ -116,7 +163,20 @@ const EditChallengeDialog = ({ challenge, mode, onClose }: EditChallengeDialogPr
       await mutateAsync(body)
       onClose()
     } catch (error) {
-      // 그사이 누가 참여했거나 시작됐으면 서버 문구가 이유를 말한다 — 상세는 훅이 다시 받는다
+      // DTO 검증 실패는 사유가 칸마다 온다 — 열린 칸에 붙이고 첫 칸으로 포커스, 나머지는 버튼 위에(PR ③ 리뷰 2와 같다)
+      const validation = serverValidationErrors(error, formFieldOf(full, !atMax))
+      if (validation) {
+        validation.fields.forEach(([field, message], i) =>
+          methods.setError(
+            field as Path<ChallengeEditFormValues>,
+            { message },
+            { shouldFocus: i === 0 }
+          )
+        )
+        setSubmitError(validation.others.length > 0 ? validation.others.join(' ') : null)
+        return
+      }
+      // 그사이 누가 참여했거나 시작됐으면 업무 검증 문구가 이유를 말한다 — 상세는 훅이 다시 받는다
       setSubmitError(getApiErrorPayload(error)?.message || DEFAULT_ERROR)
     }
   }
@@ -260,13 +320,7 @@ const EditChallengeDialog = ({ challenge, mode, onClose }: EditChallengeDialogPr
                     시작일
                   </label>
                   {/* 날짜 입력은 비제어로 둔다 — 직접 타이핑하는 값을 매 키 덮으면 글자마다 리셋된다 (§6-1) */}
-                  <input
-                    id={startedAtId}
-                    type="date"
-                    className={formStyles.input}
-                    min={earliestStart(today)}
-                    {...register('startedAt')}
-                  />
+                  <StartDateInput id={startedAtId} />
                   <FieldError name="startedAt" />
                 </div>
                 <div className={formStyles.field}>

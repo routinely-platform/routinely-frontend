@@ -642,3 +642,67 @@ describe('방장 설정 · 수정', () => {
     await waitFor(() => expect(mockedDetail).toHaveBeenCalledTimes(2))
   })
 })
+
+describe('방장 수정 — 서버 검증 표시 (PR ③ 리뷰 2와 같게)', () => {
+  const leader = (overrides: Partial<ChallengeDetail> = {}) =>
+    detail({
+      myRole: 'LEADER',
+      status: 'WAITING',
+      currentMembers: 1,
+      startedAt: '2026-12-05',
+      endedAt: '2026-12-25',
+      ...overrides,
+    })
+  const validationError = (data: Record<string, string>) =>
+    apiError(400, {
+      success: false,
+      message: '유효성 검사에 실패했습니다.',
+      errorCode: 'VALIDATION_FAILED',
+      data,
+    })
+
+  it('혼자 — 기간 교차 검증은 종료일 칸에 붙이고 첫 칸으로 포커스', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader())
+    mockedUpdate.mockRejectedValue(
+      validationError({ periodWithinLimit: '챌린지 기간은 100일 이하여야 합니다.' })
+    )
+    renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '챌린지 수정' }))
+    const dialog = screen.getByRole('dialog')
+    await u.type(within(dialog).getByLabelText('챌린지 이름'), '!')
+    await u.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    expect(
+      await within(dialog).findByText('챌린지 기간은 100일 이하여야 합니다.')
+    ).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('종료일')).toHaveFocus()
+    expect(within(dialog).queryByText('유효성 검사에 실패했습니다.')).not.toBeInTheDocument()
+  })
+
+  it('멤버 2명 이상 — 잠긴 칸(이름)의 사유는 칸이 없어 버튼 위에, 열린 칸(정원)은 칸에', async () => {
+    const u = user()
+    mockedDetail.mockResolvedValue(leader({ currentMembers: 3 }))
+    mockedUpdate.mockRejectedValue(
+      validationError({
+        title: '챌린지 이름은 공백만 입력할 수 없습니다.',
+        maxMembers: '최대 참여 인원은 20명 이하여야 합니다.',
+      })
+    )
+    renderPage()
+
+    await u.click(await screen.findByRole('button', { name: '챌린지 수정' }))
+    const dialog = screen.getByRole('dialog')
+    const members = within(dialog).getByLabelText('최대 인원')
+    await u.clear(members)
+    await u.type(members, '12')
+    await u.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    expect(
+      await within(dialog).findByText('최대 참여 인원은 20명 이하여야 합니다.')
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('챌린지 이름은 공백만 입력할 수 없습니다.')).toBeVisible()
+    expect(members).toHaveFocus()
+  })
+})

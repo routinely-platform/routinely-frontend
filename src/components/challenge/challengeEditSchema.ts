@@ -91,11 +91,12 @@ export function challengeEditSchema(challenge: ChallengeDetail, mode: EditableMo
       })
     }
 
-    if (!isCompleteDate(values.startedAt)) {
+    // 두 날짜는 따로 본다 — 둘 다 비었으면 첫 제출에서 둘 다 알린다(PR ③ 리뷰 4와 같다). 범위는 둘 다 있을 때만
+    const hasStart = isCompleteDate(values.startedAt)
+    const hasEnd = isCompleteDate(values.endedAt)
+    if (!hasStart) {
       ctx.addIssue({ code: 'custom', path: ['startedAt'], message: '시작일을 선택해 주세요.' })
-      return
-    }
-    if (
+    } else if (
       values.startedAt !== challenge.startedAt &&
       values.startedAt < earliestStart(serverToday())
     ) {
@@ -105,15 +106,15 @@ export function challengeEditSchema(challenge: ChallengeDetail, mode: EditableMo
         message: '시작일은 내일부터 정할 수 있어요.',
       })
     }
-    if (!isCompleteDate(values.endedAt)) {
+    if (!hasEnd) {
       ctx.addIssue({ code: 'custom', path: ['endedAt'], message: '종료일을 선택해 주세요.' })
-    } else if (values.endedAt < values.startedAt) {
+    } else if (hasStart && values.endedAt < values.startedAt) {
       ctx.addIssue({
         code: 'custom',
         path: ['endedAt'],
         message: '종료일은 시작일과 같거나 그 이후여야 해요.',
       })
-    } else if (daysBetween(values.startedAt, values.endedAt) + 1 > PERIOD_MAX_DAYS) {
+    } else if (hasStart && daysBetween(values.startedAt, values.endedAt) + 1 > PERIOD_MAX_DAYS) {
       ctx.addIssue({
         code: 'custom',
         path: ['endedAt'],

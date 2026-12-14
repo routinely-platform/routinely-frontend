@@ -75,6 +75,15 @@ describe('challengeEditSchema — 방장 혼자(full)', () => {
   })
 })
 
+describe('challengeEditSchema — 두 날짜 (PR ③ 리뷰 4와 같게)', () => {
+  it('두 날짜가 다 비었으면 첫 제출에서 둘 다 알린다', () => {
+    expect(errorsOf('full', values({ startedAt: '', endedAt: '' }))).toEqual({
+      startedAt: '시작일을 선택해 주세요.',
+      endedAt: '종료일을 선택해 주세요.',
+    })
+  })
+})
+
 describe('challengeEditSchema — 멤버 2명 이상(partial)', () => {
   it('정원은 지금보다 줄일 수 없다 · 20명까지', () => {
     expect(errorsOf('partial', values({ maxMembers: '9' })).maxMembers).toBe(
