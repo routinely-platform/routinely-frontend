@@ -8,12 +8,13 @@ import {
   getPublicChallenges,
   leaveChallenge,
   myChallengeQuery,
+  updateChallenge,
   normalizeChallengePage,
   normalizeChallengeRanking,
   normalizeChallengeSummary,
 } from './challenge'
 
-vi.mock('./client', () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('./client', () => ({ apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }))
 
 const mockedGet = vi.mocked(apiClient.get)
 
@@ -197,5 +198,18 @@ describe('만들기', () => {
 
     expect(mockedPost).toHaveBeenCalledWith('/challenges', body)
     expect(created).toMatchObject({ challengeId: 9, myRole: 'LEADER', creatorUserId: 3 })
+  })
+})
+
+describe('방장 수정', () => {
+  it('PATCH로 바뀐 필드만 보내고 응답을 상세로 정규화한다', async () => {
+    const mockedPatch = vi.mocked(apiClient.patch)
+    mockedPatch.mockResolvedValue({
+      data: { success: true, message: '', data: { ...RAW, maxMembers: 12, creatorUserId: 1 } },
+    })
+    const updated = await updateChallenge(1, { maxMembers: 12 })
+
+    expect(mockedPatch).toHaveBeenCalledWith('/challenges/1', { maxMembers: 12 })
+    expect(updated.maxMembers).toBe(12)
   })
 })

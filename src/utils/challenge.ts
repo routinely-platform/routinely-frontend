@@ -114,3 +114,22 @@ export function leaveVariant(challenge: Membership): LeaveVariant | null {
   if (challenge.currentMembers > 1) return null
   return waiting ? 'soloLeaderWaiting' : 'soloLeaderActive'
 }
+
+// ─── 방장 수정 — 상태 × 멤버 수 (이슈 #15 방장 수정 표) ──────────────────
+
+/**
+ * - `full` — 시작 전 · 방장 혼자: 이름 · 설명 · 정원 · 기간 · 루틴 이름
+ * - `partial` — 시작 전 · 멤버 2명 이상: 설명 · 정원 늘리기만
+ * - `locked` — 시작 뒤(진행 중 · 종료): 아무것도 못 바꾼다
+ * - null — 방장이 아니다(카드를 그리지 않는다)
+ * 카테고리 · 반복 주기 · 요일 · 목표 횟수는 언제나 바꿀 수 없다(서버 요청에 필드가 없다)
+ */
+export type LeaderEditMode = 'full' | 'partial' | 'locked'
+
+export function leaderEditMode(
+  challenge: Pick<ChallengeSummary, 'status' | 'myRole' | 'currentMembers'>
+): LeaderEditMode | null {
+  if (challenge.myRole !== 'LEADER') return null
+  if (challenge.status !== 'WAITING') return 'locked'
+  return challenge.currentMembers > 1 ? 'partial' : 'full'
+}

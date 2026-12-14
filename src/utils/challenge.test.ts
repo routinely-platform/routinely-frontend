@@ -9,6 +9,7 @@ import {
   challengeTotalDays,
   daysUntilStart,
   detailAction,
+  leaderEditMode,
   leaveVariant,
   routinesByChallenge,
   seatsLeft,
@@ -200,5 +201,19 @@ describe('탈퇴 문구 — leaveVariant (이슈 ①②④)', () => {
     ).toBeNull()
     expect(leaveVariant(challenge({ myRole: 'MEMBER', status: 'ENDED' }))).toBeNull()
     expect(leaveVariant(challenge({ myRole: null, status: 'WAITING' }))).toBeNull()
+  })
+})
+
+describe('방장 수정 모드 — leaderEditMode', () => {
+  it('시작 전 · 혼자 full, 2명 이상 partial, 시작 뒤 locked, 방장이 아니면 null', () => {
+    expect(
+      leaderEditMode(challenge({ myRole: 'LEADER', status: 'WAITING', currentMembers: 1 }))
+    ).toBe('full')
+    expect(
+      leaderEditMode(challenge({ myRole: 'LEADER', status: 'WAITING', currentMembers: 2 }))
+    ).toBe('partial')
+    expect(leaderEditMode(challenge({ myRole: 'LEADER', status: 'ACTIVE' }))).toBe('locked')
+    expect(leaderEditMode(challenge({ myRole: 'LEADER', status: 'ENDED' }))).toBe('locked')
+    expect(leaderEditMode(challenge({ myRole: 'MEMBER', status: 'WAITING' }))).toBeNull()
   })
 })

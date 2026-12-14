@@ -5,9 +5,11 @@ import { useState, type ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCategories } from '@/api/category'
+import { getChallengeDetail } from '@/api/challenge'
 import { getExecutions } from '@/api/execution'
 import { getMyRoutines, getRoutineTemplates } from '@/api/routine'
 import { getMyProfile } from '@/api/user'
+import ChallengeDetailPage from '@/pages/ChallengeDetailPage'
 import ChallengeNewPage from '@/pages/ChallengeNewPage'
 import LoginPage from '@/pages/LoginPage'
 import ProfilePage from '@/pages/ProfilePage'
@@ -43,6 +45,14 @@ vi.mock('@/api/execution', () => ({
   cancelExecution: vi.fn(),
 }))
 vi.mock('@/api/category', () => ({ getCategories: vi.fn() }))
+vi.mock('@/api/challenge', () => ({
+  createChallenge: vi.fn(),
+  getChallengeDetail: vi.fn(),
+  getChallengeRanking: vi.fn(),
+  updateChallenge: vi.fn(),
+  joinChallenge: vi.fn(),
+  leaveChallenge: vi.fn(),
+}))
 
 const TEMPLATE: RoutineTemplate = {
   templateId: 7,
@@ -149,6 +159,42 @@ const SCENARIOS: ImeScenario[] = [
       ),
     open: async () => {
       await screen.findByLabelText('챌린지 이름')
+    },
+  },
+  {
+    // 방장 혼자 · 시작 전 — 모든 칸이 열린 가장 넓은 수정. 글자 수 · 종료일 범위가 값을 구독해도 입력은 그대로여야 한다
+    name: '챌린지 수정 대화상자',
+    files: ['/src/components/challenge/EditChallengeDialog.tsx'],
+    render: () => {
+      vi.mocked(getChallengeDetail).mockResolvedValue({
+        challengeId: 5,
+        title: '아침 러닝 21일',
+        description: '같이 달려요',
+        categoryCode: 'EXERCISE',
+        imageUrl: null,
+        status: 'WAITING',
+        startedAt: '2099-12-01',
+        endedAt: '2099-12-21',
+        currentMembers: 1,
+        maxMembers: 10,
+        routineTitle: '러닝 30분',
+        scheduleType: 'DAILY',
+        daysOfWeek: null,
+        targetCount: null,
+        myRole: 'LEADER',
+        creatorUserId: 1,
+      })
+      return withQuery(
+        <MemoryRouter initialEntries={['/challenges/5']}>
+          <Routes>
+            <Route path="/challenges/:id" element={<ChallengeDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      )
+    },
+    open: async () => {
+      await userEvent.setup().click(await screen.findByRole('button', { name: '챌린지 수정' }))
+      await screen.findByRole('dialog')
     },
   },
   {

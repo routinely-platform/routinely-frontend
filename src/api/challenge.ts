@@ -177,6 +177,35 @@ export async function createChallenge(body: CreateChallengeRequest): Promise<Cha
   return normalizeChallengeDetail(unwrapApiResponse(res.data, '챌린지를 만들지 못했습니다.'))
 }
 
+// ─── 방장 수정 ─────────────────────────────────────────────────────────
+
+/**
+ * PATCH /challenges/{id} — 보낸 필드만 바뀐다. 하나도 없으면 400.
+ * 시작 전 · 방장만. 멤버가 2명 이상이면 이름 · 루틴 이름 · 기간은 400, 정원은 늘리기만 된다.
+ * 카테고리 · 반복 주기는 요청에 필드가 없다(언제나 변경 불가)
+ */
+export interface UpdateChallengeRequest {
+  title?: string
+  /** 비우려면 "" */
+  description?: string
+  maxMembers?: number
+  /** YYYY-MM-DD */
+  startedAt?: string
+  endedAt?: string
+  routineTitle?: string
+}
+
+export async function updateChallenge(
+  challengeId: number,
+  body: UpdateChallengeRequest
+): Promise<ChallengeDetail> {
+  const res = await apiClient.patch<ApiResponse<RawChallengeDetail>>(
+    `/challenges/${challengeId}`,
+    body
+  )
+  return normalizeChallengeDetail(unwrapApiResponse(res.data, '챌린지를 수정하지 못했습니다.'))
+}
+
 // ─── 상세 ──────────────────────────────────────────────────────────────
 
 /** 활성 멤버만 — 아니면 403 `NOT_CHALLENGE_MEMBER`, 없으면 404 `CHALLENGE_NOT_FOUND` */
